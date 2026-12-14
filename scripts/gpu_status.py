@@ -45,7 +45,22 @@ def nvidia_status():
     return res
 
 
-def status():
+def status(n_samples=5, gap=2.0):
+    """Worst case over a few readings (instantaneous GPU use flickers)."""
+    reads = [_status_once()]
+    for _ in range(n_samples - 1):
+        time.sleep(gap)
+        reads.append(_status_once())
+    if not reads[0]:
+        return []
+    out = []
+    for i, s in enumerate(reads[0]):
+        out.append({**s, "free_gb": min(r[i]["free_gb"] for r in reads),
+                    "busy_pct": max(r[i]["busy_pct"] for r in reads)})
+    return out
+
+
+def _status_once():
     if shutil.which("rocm-smi"):
         return rocm_status()
     if shutil.which("nvidia-smi"):
