@@ -106,9 +106,9 @@ def simulate(model_name: str, log10_theta: torch.Tensor, nuis: dict, cfg: SimCon
     total_rows = cfg.burn_rows + cfg.n_rows
     for r in range(total_rows):
         for _ in range(n_sub):
-            f, g = model.reaction(A, B, th, sigma)
-            A = diffuse(torch.clamp(A + dt * f, min=0.0, max=cfg.a_max), mult_A)
-            B = diffuse(torch.clamp(B + dt * g, min=1e-6, max=cfg.a_max), mult_B)
+            A, B = model.react_step(A, B, th, sigma, dt)
+            A = diffuse(torch.clamp(A, min=0.0, max=cfg.a_max), mult_A)
+            B = diffuse(torch.clamp(B, min=1e-6, max=cfg.a_max), mult_B)
             A = torch.clamp(A, min=0.0)
             B = torch.clamp(B, min=1e-6)
         if r >= cfg.burn_rows:
