@@ -87,7 +87,7 @@ def main():
 
     g = torch.Generator().manual_seed(a.seed)
     th = model.prior.sample_log10(a.n_draw, generator=g)
-    nu = SimNuisancePrior().sample(a.n_draw, generator=g)
+    nu = SimNuisancePrior.for_model(model).sample(a.n_draw, generator=g)
     st = stability_summary(a.model, th)
     stable = st["regime"] == 0
     th, nu = th[stable], {k: v[stable] for k, v in nu.items()}

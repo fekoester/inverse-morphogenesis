@@ -55,7 +55,7 @@ def main():
     a = ap.parse_args()
     g = torch.Generator().manual_seed(a.seed)
     th = MODELS[a.model].prior.sample_log10(a.n, generator=g)
-    nu = SimNuisancePrior().sample(a.n, generator=g)
+    nu = SimNuisancePrior.for_model(MODELS[a.model]).sample(a.n, generator=g)
     reg = stability_summary(a.model, th)["regime"].numpy()
     s1, sf = scores(a.model, th, nu, 1, a.batch), scores(a.model, th, nu, a.factor, a.batch)
     p1, pf = s1 > a.thr, sf > a.thr

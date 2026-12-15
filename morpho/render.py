@@ -11,9 +11,16 @@ Pipeline (all batched):
      gamma curve
   3. colours: background / pigment grey levels, optional inversion
   4. lighting: linear gradient, radial fall-off, optional specular blob
-  5. optical blur (separable Gaussian) and sensor noise
+  5. optical blur (separable Gaussian) and sensor noise; optionally (v2) the
+     noise is added before a resolution-loss step (downsample by a random
+     factor, then bilinear upsample), mimicking sensor -> JPEG thumbnail ->
+     crop upsampling, so the noise is band-limited like in the photos
   6. random horizontal flip
   7. per-image standardisation
+
+RenderConfig() is the original (v1) renderer; RenderConfig.v2() is the
+photo-matched variant (no white grain floor, resolution loss, fewer and
+weaker specular highlights). v1 stays the default so old runs reproduce.
 """
 from __future__ import annotations
 
@@ -46,6 +53,25 @@ class RenderConfig:
     noise: tuple = (0.0, 0.05)
     p_hflip: float = 0.5
     p_vflip: float = 0.0            # growth direction is canonicalised during curation
+    specular_amp: tuple = (0.1, 0.5)
+    resample_t: tuple = (1.0, 1.0)  # effective resolution along rows (= growth time), fraction of out_size
+    resample_x: tuple = (1.0, 1.0)  # same along columns (= space along the lip)
+    noise_before_resample: bool = False
+    noise_before_blur: bool = False   # v2: grain is band-limited by the optics/JPEG, as in thumbnails
+    version: int = 1
+
+    @classmethod
+    def v2(cls, **kw):
+        """Photo-matched renderer. The real crops' radial spectrum keeps falling
+        (slope ~ -5) above ~30 cycles/crop, whereas v1 renders flatten into a
+        white grain floor there. The loss is anisotropic: the body-whorl strip
+        is 39-94 px wide across the shell (-> time axis, upsampled to 128 px:
+        30-73 % effective resolution) but 160-360 px long (-> space axis, full
+        resolution), measured on the 2,346 GBIF crops."""
+        d = dict(version=2, blur_sigma=(0.4, 1.0), noise=(0.0, 0.09), resample_t=(0.3, 0.75),
+                 resample_x=(1.0, 1.0), noise_before_resample=True, noise_before_blur=True, p_specular=0.1, specular_amp=(0.05, 0.3))
+        d.update(kw)
+        return cls(**d)
 
 
 def _U(n, lo, hi, dev, gen):
@@ -67,6 +93,23 @@ def _gauss_blur(x, sigma):
     xr = F.conv2d(F.pad(xr, (radius, radius, 0, 0), mode="reflect"), kh, groups=b)
     xr = F.conv2d(F.pad(xr, (0, 0, radius, radius), mode="reflect"), kv, groups=b)
     return xr.reshape(b, 1, H, W)
+
+
+def _resample(I, frac_t, frac_x):
+    """Per-image, per-axis resolution loss: area-downsample rows to round(frac_t*S) and
+    columns to round(frac_x*S), then bilinear back to S x S. Images sharing a target
+    shape are processed together."""
+    b, _, S, _ = I.shape
+    nt = torch.clamp((frac_t * S).round().long(), min=8, max=S)
+    nx = torch.clamp((frac_x * S).round().long(), min=8, max=S)
+    out = I.clone()
+    for t_, x_ in torch.unique(torch.stack([nt, nx], 1), dim=0).tolist():
+        if t_ >= S and x_ >= S:
+            continue
+        m = (nt == t_) & (nx == x_)
+        lo = F.interpolate(I[m], size=(t_, x_), mode="area")
+        out[m] = F.interpolate(lo, size=(S, S), mode="bilinear", align_corners=False)
+    return out
 
 
 @torch.no_grad()
@@ -134,13 +177,21 @@ def render(field: torch.Tensor, cfg: RenderConfig = RenderConfig(), generator=No
         mx = _U(b, -0.8, 0.8, dev, generator)[:, None, None]
         my = _U(b, -0.8, 0.8, dev, generator)[:, None, None]
         w = _U(b, 0.05, 0.3, dev, generator)[:, None, None]
-        amp = _U(b, 0.1, 0.5, dev, generator)[:, None, None] * spec[:, None, None]
+        amp = _U(b, *cfg.specular_amp, dev, generator)[:, None, None] * spec[:, None, None]
         I = I + (amp * torch.exp(-((gxx - mx) ** 2 + (gyy - my) ** 2) / (2 * w ** 2)))[:, None]
 
-    # 5. blur + noise
-    I = _gauss_blur(I, _U(b, *cfg.blur_sigma, dev, generator))
-    I = I + _U(b, *cfg.noise, dev, generator)[:, None, None, None] * torch.randn(
-        I.shape, generator=generator, device=dev)
+    # 5. blur + noise (+ resolution loss)
+    sigma_b = _U(b, *cfg.blur_sigma, dev, generator)
+    sigma_n = _U(b, *cfg.noise, dev, generator)[:, None, None, None]
+    if cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
+    I = _gauss_blur(I, sigma_b)
+    if cfg.noise_before_resample and not cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
+    if cfg.resample_t[0] < 1.0 or cfg.resample_x[0] < 1.0:
+        I = _resample(I, _U(b, *cfg.resample_t, dev, generator), _U(b, *cfg.resample_x, dev, generator))
+    if not cfg.noise_before_resample and not cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
     I = torch.clamp(I, 0, 1)
 
     # 6. flips

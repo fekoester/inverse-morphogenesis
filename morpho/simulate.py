@@ -40,7 +40,7 @@ class SimConfig:
 
 
 def dt_max(log10_theta, nuis):
-    th = theta_dict(log10_theta)
+    th = theta_dict(log10_theta[:, :5])
     return C_REAC / torch.clamp(th["rho"], min=1.0)
 
 
@@ -80,7 +80,8 @@ def simulate(model_name: str, log10_theta: torch.Tensor, nuis: dict, cfg: SimCon
     dev = log10_theta.device
     bsz = log10_theta.shape[0]
     N = cfg.n_cells
-    th = theta_dict(log10_theta)
+    th = theta_dict(log10_theta, model.prior.names)
+    hormone = getattr(model, "hormone", False)
 
     n_req = required_substeps(log10_theta, nuis)
     n_sub = int(min(max(int(n_req.max().item()), 1), cfg.max_substeps))
@@ -96,6 +97,14 @@ def simulate(model_name: str, log10_theta: torch.Tensor, nuis: dict, cfg: SimCon
     A = A0 * (1 + nuis["ic_amp"] * 2 * pert)
     B = B0.expand(bsz, N).clone()
     A = torch.clamp(A, min=0)
+    if getattr(model, "seed_ic", False):
+        # sparse activated cells (density ic_amp / 10), as in Meinhardt's program
+        seeds = torch.rand(bsz, N, generator=generator, device=dev) < nuis["ic_amp"] / 10
+        A = torch.where(seeds, torch.ones_like(A), A)
+    if hormone:
+        C = torch.full((bsz, 1), 0.5, device=dev)
+        th["C"] = C
+        c_trace = torch.empty(bsz, cfg.n_rows, device=dev)
 
     lam = neumann_eigs(N, nuis["h"], device=dev)
     mult_A = torch.exp(-dt * lam)
@@ -111,12 +120,19 @@ def simulate(model_name: str, log10_theta: torch.Tensor, nuis: dict, cfg: SimCon
             B = diffuse(torch.clamp(B, min=1e-6, max=cfg.a_max), mult_B)
             A = torch.clamp(A, min=0.0)
             B = torch.clamp(B, min=1e-6)
+            if hormone:
+                C = model.hormone_step(C, A.mean(1, keepdim=True), th, dt)
+                th["C"] = C
         if r >= cfg.burn_rows:
             out[:, r - cfg.burn_rows] = A
+            if hormone:
+                c_trace[:, r - cfg.burn_rows] = C[:, 0]
     finite = torch.isfinite(out).all(dim=(1, 2))
     blown = (out >= cfg.a_max * 0.999).any(dim=(1, 2))
     ok = ok & finite & ~blown
     info = {"n_sub": n_sub, "n_req": n_req, "A_hss": A0[:, 0], "B_hss": B0[:, 0]}
+    if hormone:
+        info["C"] = c_trace
     return out, ok, info
 
 

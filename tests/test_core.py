@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from morpho.flows import ConditionalNSF, rq_spline  # noqa: E402
 from morpho.models import MODELS, SimNuisancePrior, theta_dict  # noqa: E402
 from morpho.render import RenderConfig, render, to_bank_uint8  # noqa: E402
-from morpho.simulate import SimConfig, diffuse, neumann_eigs, simulate  # noqa: E402
+from morpho.simulate import SimConfig, diffuse, neumann_eigs, pattern_score, simulate  # noqa: E402
 from morpho.stability import dispersion, hss, jacobian, stability_summary  # noqa: E402
 
 
@@ -146,3 +146,49 @@ def test_stiff_stable_as_draw_stays_flat():
     A, ok, _ = simulate("as", th, nu, SimConfig(), generator=torch.Generator().manual_seed(5))
     assert bool(ok[0])
     assert float(pattern_score(A)[0]) < 0.05
+
+
+def test_render_v2_band_limits_time_axis():
+    """v2: finite, standardised output; the resolution loss acts on rows (growth time) only,
+    so high-frequency power along time is removed while it survives along space."""
+    g = torch.Generator().manual_seed(0)
+    field = (torch.rand(32, 128, 256, generator=g) * 255).to(torch.uint8)   # white noise field
+    geo = dict(out_size=64, blur_sigma=(0.0, 0.0), noise=(0.0, 0.0), p_specular=0.0,
+               crop_w=(1.0, 1.0), crop_h=(1.0, 1.0), rot_deg=0.0, shear=0.0, bend=0.0)
+
+    def ratio(c):
+        img = render(field, c, generator=torch.Generator().manual_seed(1))
+        assert img.shape == (32, 1, 64, 64) and torch.isfinite(img).all()
+        P = torch.fft.fft2(img[:, 0]).abs() ** 2
+        return (P[:, 24:41, 0].mean() / P[:, 0, 24:41].mean()).item()   # high temporal / high spatial
+    r1, r2 = ratio(RenderConfig(**geo)), ratio(RenderConfig.v2(**geo, resample_t=(0.3, 0.3)))
+    assert r1 > 0.5 and r2 < 0.3 * r1
+
+
+def test_mk_hss_and_oliva_triangles():
+    """mk: the HSS (with C* = A*) is a fixed point; Meinhardt's Oliva values give a
+    linearly stable (excitable) rest state that nevertheless forms waves running
+    in both directions (triangles), with a varying hormone level."""
+    from morpho.stability import stability_summary
+    th = MODELS["mk"].prior.sample_log10(256, generator=torch.Generator().manual_seed(2))
+    A, B, _ = hss("mk", th)
+    thd = {k: v.double() for k, v in theta_dict(th.double(), MODELS["mk"].prior.names).items()}
+    thd["C"] = A.double()
+    f, g = MODELS["mk"].reaction(A.double(), B.double(), thd, torch.ones_like(A).double())
+    assert f.abs().max() < 1e-4 and g.abs().max() < 1e-4 * (1 + B.abs().max())
+
+    oliva = torch.log10(torch.tensor([[1e-3, 0.14, 1e-5, 0.1, 0.25, 1.0]]))
+    st = stability_summary("mk", oliva)
+    assert int(st["regime"][0]) == 0 and float(st["max_re"][0]) < 0
+    nu = {"h": torch.tensor([[1.0]]), "dt_row": torch.tensor([[1.2]]), "delta": torch.tensor([[0.04]]),
+          "ic_amp": torch.tensor([[0.3]])}
+    Af, ok, info = simulate("mk", oliva, nu, SimConfig(n_cells=256, n_rows=128, burn_rows=64),
+                            generator=torch.Generator().manual_seed(0))
+    assert ok.all() and pattern_score(Af)[0] > 0.05 and info["C"].std() > 1e-3
+    # waves in both directions: centre-of-activity shifts with both signs between rows
+    x = Af[0] / Af[0].amax()
+    gx = x[:, 2:] - x[:, :-2]
+    gt = x[2:, 1:-1] - x[:-2, 1:-1]
+    m = (gx[1:-1].abs() > 0.05) & (gt.abs() > 0.05)
+    vel = -gt[m] / gx[1:-1][m]          # local front velocity dx/dt
+    assert (vel > 0.2).float().mean() > 0.2 and (vel < -0.2).float().mean() > 0.2

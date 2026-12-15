@@ -55,7 +55,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     cfg = SimConfig(n_cells=a.cells, n_rows=a.rows, burn_rows=a.burn)
     model = MODELS[a.model]
-    nuis_prior = SimNuisancePrior()
+    nuis_prior = SimNuisancePrior.for_model(model)
     n_shards = (a.n_accept + a.shard_size - 1) // a.shard_size
 
     for k in range(n_shards):

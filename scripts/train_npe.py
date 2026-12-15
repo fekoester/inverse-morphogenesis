@@ -26,7 +26,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from morpho.bank import Bank  # noqa: E402
 from morpho.encoder import NPE  # noqa: E402
-from morpho.render import RenderConfig, render  # noqa: E402
+from morpho.render import RenderConfig, render, standardize  # noqa: E402
+
+
+def null_images(x, g):
+    """Images statistically independent of the theta they are paired with (x: standardized (b,1,H,W)).
+    Half: Fourier phases of a *different* sample randomised (keeps a realistic spectrum, kills all structure).
+    Half: Gaussian random fields with power ~ |k|^-beta, beta ~ U(1, 3)."""
+    b, _, H, W = x.shape
+    dev = x.device
+    perm = torch.randperm(b, generator=g, device=dev)
+    F = torch.fft.fft2(x[perm])
+    ph = torch.rand(F.shape, generator=g, device=dev) * 2 * math.pi
+    pr = torch.fft.ifft2(F.abs() * torch.exp(1j * ph)).real
+    ky = torch.fft.fftfreq(H, device=dev)[:, None]
+    kx = torch.fft.fftfreq(W, device=dev)[None, :]
+    k = torch.sqrt(kx ** 2 + ky ** 2).clamp_min(1.0 / max(H, W))
+    beta = 1 + 2 * torch.rand(b, 1, 1, 1, generator=g, device=dev)
+    wn = torch.randn(x.shape, generator=g, device=dev)
+    pl = torch.fft.ifft2(torch.fft.fft2(wn) * k ** (-beta / 2)).real
+    use_pr = (torch.rand(b, 1, 1, 1, generator=g, device=dev) < 0.5)
+    return standardize(torch.where(use_pr, pr, pl))
 
 
 def main():
@@ -52,6 +72,14 @@ def main():
     ap.add_argument("--max-vram-frac", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--render", choices=["v1", "v2"], default="v1",
+                    help="nuisance renderer: v1 (original) or v2 (photo-matched, see RenderConfig.v2)")
+    ap.add_argument("--init", default="", help="initialise the network weights from this checkpoint (fine-tuning)")
+    ap.add_argument("--init-encoder-only", action="store_true",
+                    help="with --init: load only the image encoder (the flow may have another dimension)")
+    ap.add_argument("--null-frac", type=float, default=0.0,
+                    help="outlier exposure: fraction of each batch replaced by images independent of theta "
+                         "(phase-randomised other samples / power-law noise); their Bayes-optimal posterior is the prior")
     a = ap.parse_args()
 
     torch.manual_seed(a.seed)
@@ -70,12 +98,18 @@ def main():
     val = Bank(a.bank, a.model, shards=list(range(n_sh - a.val_shards, n_sh)))
     prior = train.prior
     D = prior.dim
-    rcfg = RenderConfig(out_size=a.img)
+    rcfg = RenderConfig.v2(out_size=a.img) if a.render == "v2" else RenderConfig(out_size=a.img)
     print(f"train {len(train)}  val {len(val)}  params {prior.names}", flush=True)
 
     net = NPE(D, a.ctx_dim, a.enc_width, a.flow_layers, a.bins).to(dev)
     n_par = sum(p.numel() for p in net.parameters())
     print(f"NPE parameters: {n_par / 1e6:.1f}M", flush=True)
+    if a.init:
+        sd = torch.load(a.init, map_location=dev, weights_only=False)["net"]
+        if a.init_encoder_only:   # e.g. a different model's network: reuse the image encoder only
+            sd = {k: v for k, v in sd.items() if k.startswith("encoder.")}
+        missing, unexpected = net.load_state_dict(sd, strict=not a.init_encoder_only)
+        print(f"initialised from {a.init} ({len(sd)} tensors; {len(missing)} left at random init)", flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
 
     def lr_at(step):
@@ -132,6 +166,10 @@ def main():
         f, th = train.get(idx)
         x = render(f.to(dev, non_blocking=True), rcfg, generator=g)
         z = prior.to_unit(th.to(dev))
+        if a.null_frac > 0:
+            m = torch.rand(len(x), generator=g, device=dev) < a.null_frac
+            if m.any():
+                x = torch.where(m[:, None, None, None], null_images(x, g), x)
         if a.amp and dev.type == "cuda":
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 ctx = net.encoder(x)
