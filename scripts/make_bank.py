@@ -15,6 +15,7 @@ Resumable: existing shards are skipped.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 import time
 from pathlib import Path
@@ -44,6 +45,8 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="bank")
+    ap.add_argument("--log10-h", default="", help='override the photo-scale prior, "lo,hi" (default: the model\'s)')
+    ap.add_argument("--name", default="", help="bank subdirectory (default: the model name)")
     ap.add_argument("--max-vram-frac", type=float, default=0.5,
                     help="cap this process's share of VRAM (shared GPU)")
     a = ap.parse_args()
@@ -51,11 +54,14 @@ def main():
     dev = torch.device(a.device)
     if dev.type == "cuda":
         torch.cuda.set_per_process_memory_fraction(a.max_vram_frac)
-    out = Path(a.out) / a.model
+    out = Path(a.out) / (a.name or a.model)
     out.mkdir(parents=True, exist_ok=True)
     cfg = SimConfig(n_cells=a.cells, n_rows=a.rows, burn_rows=a.burn)
     model = MODELS[a.model]
     nuis_prior = SimNuisancePrior.for_model(model)
+    if a.log10_h:
+        nuis_prior = dataclasses.replace(nuis_prior, log10_h=tuple(float(v) for v in a.log10_h.split(",")))
+        print(f"photo-scale prior overridden: log10 h in {nuis_prior.log10_h}", flush=True)
     n_shards = (a.n_accept + a.shard_size - 1) // a.shard_size
 
     for k in range(n_shards):
@@ -111,7 +117,7 @@ def main():
             "model": a.model,
             "param_names": model.prior.names,
             "prior_lo": model.prior.lo, "prior_hi": model.prior.hi,
-            "sim_cfg": vars(cfg), "pattern_thr": a.pattern_thr, "integrator": INTEGRATOR,
+            "sim_cfg": vars(cfg), "pattern_thr": a.pattern_thr, "integrator": INTEGRATOR, "nuis_prior": dataclasses.asdict(nuis_prior),
             "log10_theta": torch.cat(keep["log10_theta"]),
             "nuis": {kk: torch.cat(v) for kk, v in keep["nuis"].items()},
             "score": torch.cat(keep["score"]),
