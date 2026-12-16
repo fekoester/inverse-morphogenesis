@@ -81,7 +81,7 @@ def main():
     ap.add_argument("--img", type=int, default=128)
     ap.add_argument("--enc-width", type=int, default=64)
     ap.add_argument("--ctx-dim", type=int, default=128)
-    ap.add_argument("--render", choices=["v1", "v2"], default="v2")
+    ap.add_argument("--render", choices=["v1", "v2", "v3"], default="v2")
     ap.add_argument("--null-frac", type=float, default=0.15)
     ap.add_argument("--h-match", action="store_true")
     ap.add_argument("--p-vflip", type=float, default=None, help="override the renderer's time-reversal probability")
@@ -99,7 +99,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     models = a.models.split(",")
     K = len(models)
-    rcfg = RenderConfig.v2(out_size=a.img) if a.render == "v2" else RenderConfig(out_size=a.img)
+    rcfg = RenderConfig.named(a.render, out_size=a.img)
     if a.p_vflip is not None:
         rcfg = dataclasses.replace(rcfg, p_vflip=a.p_vflip)
     transpose = [m.partition("~")[2] == "T" for m in models]

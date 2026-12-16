@@ -20,7 +20,8 @@ Pipeline (all batched):
 
 RenderConfig() is the original (v1) renderer; RenderConfig.v2() is the
 photo-matched variant (no white grain floor, resolution loss, fewer and
-weaker specular highlights). v1 stays the default so old runs reproduce.
+weaker specular highlights). RenderConfig.v3() adds a crop-aspect nuisance
+(see there). v1 stays the default so old runs reproduce.
 """
 from __future__ import annotations
 
@@ -58,6 +59,8 @@ class RenderConfig:
     resample_x: tuple = (1.0, 1.0)  # same along columns (= space along the lip)
     noise_before_resample: bool = False
     noise_before_blur: bool = False   # v2: grain is band-limited by the optics/JPEG, as in thumbnails
+    log10_aspect: tuple = (0.0, 0.0)  # v3: extra squeeze alpha of space relative to time (see v3)
+    min_crop: float = 0.12            # v3: smallest crop fraction an aspect change may produce
     version: int = 1
 
     @classmethod
@@ -72,6 +75,26 @@ class RenderConfig:
                  resample_x=(1.0, 1.0), noise_before_resample=True, noise_before_blur=True, p_specular=0.1, specular_amp=(0.05, 0.3))
         d.update(kw)
         return cls(**d)
+
+    @classmethod
+    def v3(cls, **kw):
+        """v2 plus a crop-aspect nuisance. The photo crops map a strip ~3.8x longer along
+        space than along time (244 vs 65 px, 10-90 %: 180-345 vs 45-90) onto a square, so line
+        slopes ds/dt are divided by ~3.8; physically square windows of the same shells give
+        different model-choice answers (report 4h-v). Since model time is only defined up to
+        dt_row there is no correct aspect, so it is marginalised: the sampled field window is
+        reshaped so that (space extent / time extent) is multiplied by alpha, log10 alpha ~
+        U(log10_aspect), keeping the window inside the field (cells and rows shrink or grow,
+        never past the edge). alpha > 1 is the photo-style squeeze. The range (0.5-10) holds both
+        the squeezed photo crops and physically square windows; at alpha ~ 4 mk-stable renders reach
+        the real crops' share of near-vertical line energy (0.86 vs 0.81), at alpha = 1 only 0.21."""
+        d = dict(version=3, log10_aspect=(-0.3, 1.0))
+        d.update(kw)
+        return cls.v2(**d)
+
+    @classmethod
+    def named(cls, name: str, **kw):
+        return {"v1": cls, "v2": cls.v2, "v3": cls.v3}[name](**kw)
 
 
 def _U(n, lo, hi, dev, gen):
@@ -93,6 +116,21 @@ def _gauss_blur(x, sigma):
     xr = F.conv2d(F.pad(xr, (radius, radius, 0, 0), mode="reflect"), kh, groups=b)
     xr = F.conv2d(F.pad(xr, (0, 0, radius, radius), mode="reflect"), kv, groups=b)
     return xr.reshape(b, 1, H, W)
+
+
+def _apply_aspect(cw, chh, alpha, lo):
+    """Return crop fractions (cw', chh') with cw'/chh' = alpha * cw/chh, both in [lo, 1].
+    alpha > 1 first widens the space window (up to the full field), then shortens the time window;
+    alpha < 1 first lengthens the time window, then narrows the space window."""
+    up = alpha >= 1
+    sq = torch.sqrt(alpha)
+    cw_up = torch.clamp(cw * sq, max=1.0)
+    ch_up = cw_up * chh / (alpha * cw)
+    ch_dn = torch.clamp(chh / sq, max=1.0)
+    cw_dn = alpha * cw * ch_dn / chh
+    cw2 = torch.where(up, cw_up, cw_dn).clamp(lo, 1.0)
+    ch2 = torch.where(up, ch_up, ch_dn).clamp(lo, 1.0)
+    return cw2, ch2
 
 
 def _resample(I, frac_t, frac_x):
@@ -126,6 +164,9 @@ def render(field: torch.Tensor, cfg: RenderConfig = RenderConfig(), generator=No
     # 1. geometry: build sampling grid in normalised coords [-1,1]
     cw = _U(b, *cfg.crop_w, dev, generator)
     chh = _U(b, *cfg.crop_h, dev, generator)
+    if cfg.log10_aspect[1] > cfg.log10_aspect[0]:
+        alpha = 10 ** _U(b, *cfg.log10_aspect, dev, generator)
+        cw, chh = _apply_aspect(cw, chh, alpha, cfg.min_crop)
     cx = (1 - cw) * (2 * torch.rand(b, generator=generator, device=dev) - 1)
     cy = (1 - chh) * (2 * torch.rand(b, generator=generator, device=dev) - 1)
     th = _U(b, -cfg.rot_deg, cfg.rot_deg, dev, generator) * math.pi / 180

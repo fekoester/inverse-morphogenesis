@@ -165,6 +165,45 @@ def test_render_v2_band_limits_time_axis():
     assert r1 > 0.5 and r2 < 0.3 * r1
 
 
+
+def test_render_v3_aspect_nuisance():
+    """v3: with an empty aspect range it is exactly v2 (same random stream); _apply_aspect
+    multiplies the window's space/time extent ratio by alpha while staying inside the field;
+    alpha > 1 makes oblique space-time lines steeper (closer to the time axis), as the photo crops do."""
+    from morpho.render import _apply_aspect
+    g = torch.Generator().manual_seed(0)
+    field = (torch.rand(16, 128, 256, generator=g) * 255).to(torch.uint8)
+    a = render(field, RenderConfig.v2(out_size=64), generator=torch.Generator().manual_seed(3))
+    b = render(field, RenderConfig.v3(out_size=64, log10_aspect=(0.0, 0.0)), generator=torch.Generator().manual_seed(3))
+    assert torch.equal(a, b)
+
+    n = 4000
+    cw, ch = 0.35 + 0.65 * torch.rand(n, generator=g), 0.5 + 0.5 * torch.rand(n, generator=g)
+    al = 10 ** (-0.3 + torch.rand(n, generator=g))
+    cw2, ch2 = _apply_aspect(cw, ch, al, 0.12)
+    assert (cw2 <= 1).all() and (ch2 <= 1).all() and (cw2 >= 0.12).all() and (ch2 >= 0.12).all()
+    ok = (ch2 > 0.12 + 1e-6) & (cw2 > 0.12 + 1e-6)
+    assert ok.float().mean() > 0.9
+    assert torch.allclose((cw2 / ch2)[ok], (al * cw / ch)[ok], rtol=1e-4)
+
+    # diagonal stripes A(t, x) = sin(2 pi (x - t) / 16): under squeeze alpha=4 the line angle to the time axis drops
+    t, x = torch.meshgrid(torch.arange(128.0), torch.arange(256.0), indexing="ij")
+    f = ((torch.sin(2 * torch.pi * (x - t) / 16) + 1) * 127).to(torch.uint8)[None].repeat(8, 1, 1)
+    geo = dict(out_size=64, crop_w=(0.5, 0.5), crop_h=(1.0, 1.0), rot_deg=0.0, shear=0.0, bend=0.0, p_hflip=0.0,
+               blur_sigma=(0.0, 0.0), noise=(0.0, 0.0), resample_t=(1.0, 1.0), p_specular=0.0, light=0.0, radial=0.0)
+
+    def angle(c):
+        I = render(f, c, generator=torch.Generator().manual_seed(5))[:, 0]
+        P = torch.fft.fft2(I - I.mean((1, 2), keepdim=True)).abs() ** 2
+        k = torch.fft.fftfreq(64)
+        kt, kx = torch.meshgrid(k, k, indexing="ij")
+        w = P.mean(0)
+        # line direction is perpendicular to the wavevector; angle of the line to the time axis = atan(|kt|/|kx|)
+        return torch.rad2deg(torch.atan((w * kt.abs()).sum() / (w * kx.abs()).sum())).item()
+    a1 = angle(RenderConfig.v3(**geo, log10_aspect=(0.0, 0.0)))
+    a4 = angle(RenderConfig.v3(**geo, log10_aspect=(0.6, 0.6000001)))
+    assert a4 < 0.6 * a1, (a1, a4)
+
 def test_mk_hss_and_oliva_triangles():
     """mk: the HSS (with C* = A*) is a fixed point; Meinhardt's Oliva values give a
     linearly stable (excitable) rest state that nevertheless forms waves running

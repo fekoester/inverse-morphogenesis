@@ -72,8 +72,8 @@ def main():
     ap.add_argument("--max-vram-frac", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--render", choices=["v1", "v2"], default="v1",
-                    help="nuisance renderer: v1 (original) or v2 (photo-matched, see RenderConfig.v2)")
+    ap.add_argument("--render", choices=["v1", "v2", "v3"], default="v1",
+                    help="nuisance renderer: v1 (original), v2 (photo-matched) or v3 (v2 + crop-aspect nuisance)")
     ap.add_argument("--init", default="", help="initialise the network weights from this checkpoint (fine-tuning)")
     ap.add_argument("--init-encoder-only", action="store_true",
                     help="with --init: load only the image encoder (the flow may have another dimension)")
@@ -98,7 +98,7 @@ def main():
     val = Bank(a.bank, a.model, shards=list(range(n_sh - a.val_shards, n_sh)))
     prior = train.prior
     D = prior.dim
-    rcfg = RenderConfig.v2(out_size=a.img) if a.render == "v2" else RenderConfig(out_size=a.img)
+    rcfg = RenderConfig.named(a.render, out_size=a.img)
     print(f"train {len(train)}  val {len(val)}  params {prior.names}", flush=True)
 
     net = NPE(D, a.ctx_dim, a.enc_width, a.flow_layers, a.bins).to(dev)
