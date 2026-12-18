@@ -11,9 +11,17 @@ Pipeline (all batched):
      gamma curve
   3. colours: background / pigment grey levels, optional inversion
   4. lighting: linear gradient, radial fall-off, optional specular blob
-  5. optical blur (separable Gaussian) and sensor noise
+  5. optical blur (separable Gaussian) and sensor noise; optionally (v2) the
+     noise is added before a resolution-loss step (downsample by a random
+     factor, then bilinear upsample), mimicking sensor -> JPEG thumbnail ->
+     crop upsampling, so the noise is band-limited like in the photos
   6. random horizontal flip
   7. per-image standardisation
+
+RenderConfig() is the original (v1) renderer; RenderConfig.v2() is the
+photo-matched variant (no white grain floor, resolution loss, fewer and
+weaker specular highlights). RenderConfig.v3() adds a crop-aspect nuisance
+(see there). v1 stays the default so old runs reproduce.
 """
 from __future__ import annotations
 
@@ -46,6 +54,47 @@ class RenderConfig:
     noise: tuple = (0.0, 0.05)
     p_hflip: float = 0.5
     p_vflip: float = 0.0            # growth direction is canonicalised during curation
+    specular_amp: tuple = (0.1, 0.5)
+    resample_t: tuple = (1.0, 1.0)  # effective resolution along rows (= growth time), fraction of out_size
+    resample_x: tuple = (1.0, 1.0)  # same along columns (= space along the lip)
+    noise_before_resample: bool = False
+    noise_before_blur: bool = False   # v2: grain is band-limited by the optics/JPEG, as in thumbnails
+    log10_aspect: tuple = (0.0, 0.0)  # v3: extra squeeze alpha of space relative to time (see v3)
+    min_crop: float = 0.12            # v3: smallest crop fraction an aspect change may produce
+    version: int = 1
+
+    @classmethod
+    def v2(cls, **kw):
+        """Photo-matched renderer. The real crops' radial spectrum keeps falling
+        (slope ~ -5) above ~30 cycles/crop, whereas v1 renders flatten into a
+        white grain floor there. The loss is anisotropic: the body-whorl strip
+        is 39-94 px wide across the shell (-> time axis, upsampled to 128 px:
+        30-73 % effective resolution) but 160-360 px long (-> space axis, full
+        resolution), measured on the 2,346 GBIF crops."""
+        d = dict(version=2, blur_sigma=(0.4, 1.0), noise=(0.0, 0.09), resample_t=(0.3, 0.75),
+                 resample_x=(1.0, 1.0), noise_before_resample=True, noise_before_blur=True, p_specular=0.1, specular_amp=(0.05, 0.3))
+        d.update(kw)
+        return cls(**d)
+
+    @classmethod
+    def v3(cls, **kw):
+        """v2 plus a crop-aspect nuisance. The photo crops map a strip ~3.8x longer along
+        space than along time (244 vs 65 px, 10-90 %: 180-345 vs 45-90) onto a square, so line
+        slopes ds/dt are divided by ~3.8; physically square windows of the same shells give
+        different model-choice answers (report 4h-v). Since model time is only defined up to
+        dt_row there is no correct aspect, so it is marginalised: the sampled field window is
+        reshaped so that (space extent / time extent) is multiplied by alpha, log10 alpha ~
+        U(log10_aspect), keeping the window inside the field (cells and rows shrink or grow,
+        never past the edge). alpha > 1 is the photo-style squeeze. The range (0.5-10) holds both
+        the squeezed photo crops and physically square windows; at alpha ~ 4 mk-stable renders reach
+        the real crops' share of near-vertical line energy (0.86 vs 0.81), at alpha = 1 only 0.21."""
+        d = dict(version=3, log10_aspect=(-0.3, 1.0))
+        d.update(kw)
+        return cls.v2(**d)
+
+    @classmethod
+    def named(cls, name: str, **kw):
+        return {"v1": cls, "v2": cls.v2, "v3": cls.v3}[name](**kw)
 
 
 def _U(n, lo, hi, dev, gen):
@@ -69,6 +118,38 @@ def _gauss_blur(x, sigma):
     return xr.reshape(b, 1, H, W)
 
 
+def _apply_aspect(cw, chh, alpha, lo):
+    """Return crop fractions (cw', chh') with cw'/chh' = alpha * cw/chh, both in [lo, 1].
+    alpha > 1 first widens the space window (up to the full field), then shortens the time window;
+    alpha < 1 first lengthens the time window, then narrows the space window."""
+    up = alpha >= 1
+    sq = torch.sqrt(alpha)
+    cw_up = torch.clamp(cw * sq, max=1.0)
+    ch_up = cw_up * chh / (alpha * cw)
+    ch_dn = torch.clamp(chh / sq, max=1.0)
+    cw_dn = alpha * cw * ch_dn / chh
+    cw2 = torch.where(up, cw_up, cw_dn).clamp(lo, 1.0)
+    ch2 = torch.where(up, ch_up, ch_dn).clamp(lo, 1.0)
+    return cw2, ch2
+
+
+def _resample(I, frac_t, frac_x):
+    """Per-image, per-axis resolution loss: area-downsample rows to round(frac_t*S) and
+    columns to round(frac_x*S), then bilinear back to S x S. Images sharing a target
+    shape are processed together."""
+    b, _, S, _ = I.shape
+    nt = torch.clamp((frac_t * S).round().long(), min=8, max=S)
+    nx = torch.clamp((frac_x * S).round().long(), min=8, max=S)
+    out = I.clone()
+    for t_, x_ in torch.unique(torch.stack([nt, nx], 1), dim=0).tolist():
+        if t_ >= S and x_ >= S:
+            continue
+        m = (nt == t_) & (nx == x_)
+        lo = F.interpolate(I[m], size=(t_, x_), mode="area")
+        out[m] = F.interpolate(lo, size=(S, S), mode="bilinear", align_corners=False)
+    return out
+
+
 @torch.no_grad()
 def render(field: torch.Tensor, cfg: RenderConfig = RenderConfig(), generator=None,
            return_raw: bool = False):
@@ -83,6 +164,9 @@ def render(field: torch.Tensor, cfg: RenderConfig = RenderConfig(), generator=No
     # 1. geometry: build sampling grid in normalised coords [-1,1]
     cw = _U(b, *cfg.crop_w, dev, generator)
     chh = _U(b, *cfg.crop_h, dev, generator)
+    if cfg.log10_aspect[1] > cfg.log10_aspect[0]:
+        alpha = 10 ** _U(b, *cfg.log10_aspect, dev, generator)
+        cw, chh = _apply_aspect(cw, chh, alpha, cfg.min_crop)
     cx = (1 - cw) * (2 * torch.rand(b, generator=generator, device=dev) - 1)
     cy = (1 - chh) * (2 * torch.rand(b, generator=generator, device=dev) - 1)
     th = _U(b, -cfg.rot_deg, cfg.rot_deg, dev, generator) * math.pi / 180
@@ -134,13 +218,21 @@ def render(field: torch.Tensor, cfg: RenderConfig = RenderConfig(), generator=No
         mx = _U(b, -0.8, 0.8, dev, generator)[:, None, None]
         my = _U(b, -0.8, 0.8, dev, generator)[:, None, None]
         w = _U(b, 0.05, 0.3, dev, generator)[:, None, None]
-        amp = _U(b, 0.1, 0.5, dev, generator)[:, None, None] * spec[:, None, None]
+        amp = _U(b, *cfg.specular_amp, dev, generator)[:, None, None] * spec[:, None, None]
         I = I + (amp * torch.exp(-((gxx - mx) ** 2 + (gyy - my) ** 2) / (2 * w ** 2)))[:, None]
 
-    # 5. blur + noise
-    I = _gauss_blur(I, _U(b, *cfg.blur_sigma, dev, generator))
-    I = I + _U(b, *cfg.noise, dev, generator)[:, None, None, None] * torch.randn(
-        I.shape, generator=generator, device=dev)
+    # 5. blur + noise (+ resolution loss)
+    sigma_b = _U(b, *cfg.blur_sigma, dev, generator)
+    sigma_n = _U(b, *cfg.noise, dev, generator)[:, None, None, None]
+    if cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
+    I = _gauss_blur(I, sigma_b)
+    if cfg.noise_before_resample and not cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
+    if cfg.resample_t[0] < 1.0 or cfg.resample_x[0] < 1.0:
+        I = _resample(I, _U(b, *cfg.resample_t, dev, generator), _U(b, *cfg.resample_x, dev, generator))
+    if not cfg.noise_before_resample and not cfg.noise_before_blur:
+        I = I + sigma_n * torch.randn(I.shape, generator=generator, device=dev)
     I = torch.clamp(I, 0, 1)
 
     # 6. flips

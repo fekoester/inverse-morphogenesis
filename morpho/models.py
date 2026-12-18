@@ -31,6 +31,28 @@ With a = alpha A, alpha^2 = r_a/s, b = (r_a/(s alpha)) B this becomes
 
 Both models have the same 5 targets theta = (d, rho, k_a, k_b, k_s), sampled
 log-uniformly.
+
+Activator-inhibitor with a hormone-controlled inhibitor lifetime ("mk";
+Meinhardt & Klingler 1987, J. theor. Biol. 126, the Oliva porphyria model;
+checked against a port of Meinhardt's own program), raw form
+
+    a_t = s a^2 / ((1 + s_a a^2)(s_b + b)) + b_a - r_a a + D_a a_xx
+    b_t = s a^2 / (1 + s_a a^2) - (r_b / c) b + D_b b_xx
+    c_t = r_c (<a> - c)
+
+c is a hormone produced by all activated cells and homogeneous along the edge
+(only the mean <a> enters). It sets the inhibitor lifetime c / r_b. When few
+cells are active, c drops, the inhibitor behind a travelling wave decays fast,
+the refractory zone shortens and backward waves branch off: triangles
+("tents"). With t -> r_a t, x -> x / sqrt(D_a/r_a), s = r_a:
+
+    A_t = sigma A^2 / ((1 + k_s A^2)(k_b + B)) + k_a - A + A_xx
+    B_t = sigma A^2 / (1 + k_s A^2) - (rho / C) B + d B_xx
+    C_t = rho_c (<A> - C)
+
+with rho = r_b/r_a, k_s = s_a, k_b = s_b, k_a = b_a/r_a, rho_c = r_c/r_a.
+Meinhardt's Oliva values: d = 0, rho = 0.14, k_b = 0.1, k_s = 0.25,
+rho_c = 1, k_a = 0. Targets: theta = (d, rho, k_a, k_b, k_s, rho_c).
 """
 from __future__ import annotations
 
@@ -39,6 +61,7 @@ from dataclasses import dataclass, field
 import torch
 
 PARAM_NAMES = ("d", "rho", "k_a", "k_b", "k_s")
+PARAM_NAMES_MK = PARAM_NAMES + ("rho_c",)
 
 
 @dataclass(frozen=True)
@@ -144,6 +167,38 @@ class ActivatorSubstrate(RDModel):
         return A_new, B_new
 
 
+class HormoneLifetime(RDModel):
+    """Meinhardt-Klingler activator-inhibitor with a global hormone C that sets
+    the inhibitor lifetime (see module docstring). The simulator keeps C
+    (batch, 1) and passes it as th["C"]; the stability analysis passes C*.
+    Initial condition: the rest state plus a sparse set of activated cells, as
+    in Meinhardt's program (the rest state is often excitable, not unstable).
+    """
+    hormone = True
+    seed_ic = True
+    # Waves here are fronts of width ~1 activator length; Meinhardt's dense
+    # tent fields need ~2.6 cells per length. h is a nuisance (photo scale),
+    # so its range is widened for this model only.
+    nuis_overrides = {"log10_h": (-0.7, 0.5)}
+
+    def reaction(self, A, B, th, sigma):
+        P = sigma * A * A / (1 + th["k_s"] * A * A)
+        f = P / (th["k_b"] + B) + th["k_a"] - A
+        g = P - th["rho"] / th["C"] * B
+        return f, g
+
+    def react_step(self, A, B, th, sigma, dt):
+        P = sigma * A * A / (1 + th["k_s"] * A * A)
+        A_new = (A + dt * (P / (th["k_b"] + B) + th["k_a"])) / (1 + dt)
+        B_new = (B + dt * P) / (1 + dt * th["rho"] / th["C"])
+        return A_new, B_new
+
+    @staticmethod
+    def hormone_step(C, A_mean, th, dt):
+        """Linearly implicit step of C_t = rho_c (<A> - C)."""
+        return torch.clamp((C + dt * th["rho_c"] * A_mean) / (1 + dt * th["rho_c"]), min=1e-6)
+
+
 # Prior boxes (log10). Chosen so that a reasonable fraction of draws forms a
 # visible pattern; see scripts/preview.py and README for the measured rates.
 AI_PRIOR = LogUniformBox(PARAM_NAMES,
@@ -153,11 +208,20 @@ AS_PRIOR = LogUniformBox(PARAM_NAMES,
                          lo=(-1.0, -2.0, -3.0, -1.0, -4.0),
                          hi=(2.5, 0.5, 0.0, 1.0, 0.0))
 
+# mk: boxes around Meinhardt's Oliva values (log10 of d = 1e-3 is "no
+# inhibitor diffusion"). Provisional; see scripts/probe_hormone.py.
+MK_PRIOR = LogUniformBox(PARAM_NAMES_MK,
+                         lo=(-3.0, -2.0, -5.0, -2.0, -1.5, -1.5),
+                         hi=(1.0, 0.0, -1.0, 0.0, 0.5, 0.5))
+
 MODELS = {
     "ai": ActivatorInhibitor("ai", AI_PRIOR,
                              "Meinhardt activator-inhibitor with saturation"),
     "as": ActivatorSubstrate("as", AS_PRIOR,
                              "Meinhardt activator-substrate depletion"),
+    "mk": HormoneLifetime("mk", MK_PRIOR,
+                          "Meinhardt-Klingler activator-inhibitor with a hormone-controlled "
+                          "inhibitor lifetime (3 components)"),
 }
 
 
@@ -183,6 +247,11 @@ class SimNuisancePrior:
     log10_dt_row: tuple = (-1.0, 0.3)
     delta: tuple = (0.0, 0.15)
     ic_amp: tuple = (0.01, 0.3)
+
+    @classmethod
+    def for_model(cls, model):
+        """The nuisance prior of a model (default, plus the model's nuis_overrides)."""
+        return cls(**getattr(model, "nuis_overrides", {}))
 
     def sample(self, n, generator=None, device=None):
         def U(a, b):
