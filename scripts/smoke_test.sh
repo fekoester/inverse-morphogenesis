@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tiny end-to-end run (CPU by default, ~4 min on 4 cores). Checks that every stage works.
-#   PY=/home/felix/venvs/rocm/bin/python DEVICE=cpu bash scripts/smoke_test.sh
+#   PY=/path/to/venv/bin/python DEVICE=cpu bash scripts/smoke_test.sh
 set -euo pipefail
 PY=${PY:-python}
 DEVICE=${DEVICE:-cpu}

@@ -1,0 +1,40 @@
+MIT License
+
+Copyright (c) 2026 Felix Köster
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+Scope
+
+The MIT licence above covers the source code (morpho/, scripts/, analysis/,
+paper/make_figures.py, tests/).
+
+The paper text (paper/main.tex, paper/main.pdf), the figures (paper/figures/,
+docs/figures/) and the derived result tables (results/) are licensed under
+Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/ , except for the photographic
+content described below.
+
+Shell photographs are NOT covered by either licence. They come from museum
+collections via GBIF and keep their original licences (CC BY 4.0 or CC0 for
+every image reproduced here). Per-image attribution: results/ppc_examples/
+attribution.json, the gbif_occurrence / license / rights_holder columns of
+results/shells.csv, and the appendix of the paper. Raw GBIF images are not
+redistributed.

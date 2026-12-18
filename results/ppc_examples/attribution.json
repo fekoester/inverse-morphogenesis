@@ -1,0 +1,642 @@
+[
+ {
+  "target": 0,
+  "species": "sahlbergi",
+  "kind": "inf",
+  "gbif_occurrence": 6580398655,
+  "media_index": 1,
+  "license": "CC-BY-4.0",
+  "rights_holder": null,
+  "institution": "MHNG"
+ },
+ {
+  "target": 1,
+  "species": "arenatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570132693,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 2,
+  "species": "geographus",
+  "kind": "inf",
+  "gbif_occurrence": 1019715755,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 3,
+  "species": "vexillum",
+  "kind": "inf",
+  "gbif_occurrence": 2570121222,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 4,
+  "species": "betulinus",
+  "kind": "inf",
+  "gbif_occurrence": 2570126740,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 5,
+  "species": "NA",
+  "kind": "inf",
+  "gbif_occurrence": 3457498656,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Claudia RATTI",
+  "institution": "MNHN"
+ },
+ {
+  "target": 6,
+  "species": "archiepiscopus",
+  "kind": "inf",
+  "gbif_occurrence": 2570133336,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 7,
+  "species": "canonicus",
+  "kind": "inf",
+  "gbif_occurrence": 1037398125,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Walliang C.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 13,
+  "species": "striatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570132174,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 14,
+  "species": "planorbis",
+  "kind": "inf",
+  "gbif_occurrence": 5872125294,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": null,
+  "institution": "AK"
+ },
+ {
+  "target": 15,
+  "species": "milneedwardsi",
+  "kind": "inf",
+  "gbif_occurrence": 6045693815,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Museum of New Zealand Te Papa Tongarewa",
+  "institution": "NMNZ"
+ },
+ {
+  "target": 16,
+  "species": "tinianus",
+  "kind": "inf",
+  "gbif_occurrence": 2570145335,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 18,
+  "species": "tulipa",
+  "kind": "inf",
+  "gbif_occurrence": 2570127667,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 20,
+  "species": "varius",
+  "kind": "inf",
+  "gbif_occurrence": 1019717155,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 22,
+  "species": "obscurus",
+  "kind": "inf",
+  "gbif_occurrence": 2570127045,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 23,
+  "species": "marmoreus",
+  "kind": "inf",
+  "gbif_occurrence": 1037397774,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Walliang C.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 24,
+  "species": "canonicus",
+  "kind": "inf",
+  "gbif_occurrence": 1037397971,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Walliang C.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 25,
+  "species": "adenensis",
+  "kind": "inf",
+  "gbif_occurrence": 2570170213,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 28,
+  "species": "marmoreus",
+  "kind": "inf",
+  "gbif_occurrence": 2576191938,
+  "media_index": 1,
+  "license": "CC-BY-4.0",
+  "rights_holder": "The Trustees of the Natural History Museum, London",
+  "institution": "NHMUK"
+ },
+ {
+  "target": 29,
+  "species": "mascarenensis",
+  "kind": "inf",
+  "gbif_occurrence": 2235562626,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Philippe MAESTRATI",
+  "institution": "MNHN"
+ },
+ {
+  "target": 30,
+  "species": "ebraeus",
+  "kind": "inf",
+  "gbif_occurrence": 4906753355,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "M\u00e9lanie VAN WEDDINGEN",
+  "institution": "MNHN"
+ },
+ {
+  "target": 32,
+  "species": "eburneus",
+  "kind": "inf",
+  "gbif_occurrence": 1019715461,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 34,
+  "species": "marchionatus",
+  "kind": "inf",
+  "gbif_occurrence": 1019724748,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 35,
+  "species": "NA",
+  "kind": "inf",
+  "gbif_occurrence": 2973689753,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Natalie Megna",
+  "institution": "AM"
+ },
+ {
+  "target": 36,
+  "species": "textile",
+  "kind": "inf",
+  "gbif_occurrence": 2570132139,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 39,
+  "species": "thailandis",
+  "kind": "inf",
+  "gbif_occurrence": 2570131291,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 40,
+  "species": "behelokensis",
+  "kind": "inf",
+  "gbif_occurrence": 2570132479,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 45,
+  "species": "magnificus",
+  "kind": "inf",
+  "gbif_occurrence": 2570170502,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 50,
+  "species": "tostesi",
+  "kind": "inf",
+  "gbif_occurrence": 2570170857,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 55,
+  "species": "vexillum",
+  "kind": "inf",
+  "gbif_occurrence": 2570123723,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 60,
+  "species": "omaria",
+  "kind": "inf",
+  "gbif_occurrence": 2570127102,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 65,
+  "species": "nodulosus",
+  "kind": "inf",
+  "gbif_occurrence": 2570170561,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 70,
+  "species": "stramineus",
+  "kind": "inf",
+  "gbif_occurrence": 2570156184,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 75,
+  "species": "cordigera",
+  "kind": "inf",
+  "gbif_occurrence": 2570133329,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 80,
+  "species": "jickelii",
+  "kind": "inf",
+  "gbif_occurrence": 2570143112,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 85,
+  "species": "eburneus",
+  "kind": "inf",
+  "gbif_occurrence": 1019714342,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 90,
+  "species": "marchionatus",
+  "kind": "inf",
+  "gbif_occurrence": 1064383164,
+  "media_index": 1,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Marie HENNION",
+  "institution": "MNHN"
+ },
+ {
+  "target": 95,
+  "species": "aemulus",
+  "kind": "inf",
+  "gbif_occurrence": 2570107409,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 100,
+  "species": "archiepiscopus",
+  "kind": "inf",
+  "gbif_occurrence": 2570169264,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 110,
+  "species": "parvatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570133049,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 115,
+  "species": "textile",
+  "kind": "inf",
+  "gbif_occurrence": 1019716105,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 120,
+  "species": "textile",
+  "kind": "inf",
+  "gbif_occurrence": 2570156793,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 125,
+  "species": "victoriae",
+  "kind": "inf",
+  "gbif_occurrence": 2570126940,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 135,
+  "species": "wittigi",
+  "kind": "inf",
+  "gbif_occurrence": 2570158689,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 140,
+  "species": "ngai",
+  "kind": "inf",
+  "gbif_occurrence": 2860648306,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Alexandre LARDEUR",
+  "institution": "MNHN"
+ },
+ {
+  "target": 145,
+  "species": "aulicus",
+  "kind": "inf",
+  "gbif_occurrence": 2570170465,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 155,
+  "species": "figulinus",
+  "kind": "inf",
+  "gbif_occurrence": 2570122535,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 160,
+  "species": "crocatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570130093,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 165,
+  "species": "retifer",
+  "kind": "inf",
+  "gbif_occurrence": 1037398802,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Walliang C.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 170,
+  "species": "marmoreus",
+  "kind": "inf",
+  "gbif_occurrence": 1019716752,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 180,
+  "species": "episcopatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570130922,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 185,
+  "species": "capitaneus",
+  "kind": "inf",
+  "gbif_occurrence": 2570169548,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 190,
+  "species": "pulicarius",
+  "kind": "inf",
+  "gbif_occurrence": 1037398519,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ },
+ {
+  "target": 195,
+  "species": "vexillum",
+  "kind": "inf",
+  "gbif_occurrence": 2570171328,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 200,
+  "species": "lenavati",
+  "kind": "inf",
+  "gbif_occurrence": 2570132021,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 205,
+  "species": "pretiosus",
+  "kind": "inf",
+  "gbif_occurrence": 2570156545,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 210,
+  "species": "striatus",
+  "kind": "inf",
+  "gbif_occurrence": 2570127100,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 220,
+  "species": "litoglyphus",
+  "kind": "inf",
+  "gbif_occurrence": 5004348794,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": null,
+  "institution": "AK"
+ },
+ {
+  "target": 225,
+  "species": "kuroharai",
+  "kind": "inf",
+  "gbif_occurrence": 2570131955,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Joop Trausel | Frans Slieker",
+  "institution": "NMR"
+ },
+ {
+  "target": 230,
+  "species": "musicus",
+  "kind": "inf",
+  "gbif_occurrence": 3884924600,
+  "media_index": 1,
+  "license": "CC0-1.0",
+  "rights_holder": null,
+  "institution": "LI"
+ },
+ {
+  "target": 235,
+  "species": "boeticus",
+  "kind": "inf",
+  "gbif_occurrence": 4955507175,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": null,
+  "institution": "AK"
+ },
+ {
+  "target": 240,
+  "species": "NA",
+  "kind": "inf",
+  "gbif_occurrence": 1899080724,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Alexandre LARDEUR",
+  "institution": "MNHN"
+ },
+ {
+  "target": 245,
+  "species": "coronatus",
+  "kind": "inf",
+  "gbif_occurrence": 3883166296,
+  "media_index": 1,
+  "license": "CC0-1.0",
+  "rights_holder": null,
+  "institution": "LI"
+ },
+ {
+  "target": 250,
+  "species": "leopardus",
+  "kind": "inf",
+  "gbif_occurrence": 1019714327,
+  "media_index": 0,
+  "license": "CC-BY-4.0",
+  "rights_holder": "Lardeur A.",
+  "institution": "MNHN"
+ }
+]

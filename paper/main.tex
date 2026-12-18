@@ -1,0 +1,490 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\T}{{\scriptscriptstyle\mathsf{T}}}
+\newcommand{\AI}{\mathrm{AI}}
+\newcommand{\mk}{\mathrm{mk}}
+
+\title{Reading reaction--diffusion mechanisms off museum photographs of cone shells:\\
+amortised simulation-based inference and its limits}
+\author{Felix K\"oster}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The pigment patterns of cone snails (\emph{Conus}) are a classic showcase of reaction--diffusion theory:
+a one-dimensional growing edge records its own dynamics in the shell, and models by Meinhardt and co-workers reproduce
+stripes, spots, travelling waves and the characteristic ``tent'' triangles.
+We ask how much of that mechanism can be recovered from ordinary photographs.
+We build an amortised simulation-based inference pipeline: batched simulators of the two-component
+activator--inhibitor (AI) model and the three-component Meinhardt--Klingler model with a global hormone (mk),
+a stochastic renderer that turns simulated fields into synthetic photographs, a ResNet encoder with a neural spline flow for
+neural posterior estimation (NPE), and classifiers that estimate Bayes factors between models.
+Applied to 2,346 automatically cropped museum images of 454 species from GBIF, the method yields calibrated posteriors on
+held-out simulations (TARP deviation $\le 0.034$, interval coverage within 2--4 points of nominal) and posteriors that carry species
+information on real shells (species $F$ up to 11.4 against $\approx 1$ for phase-randomised controls), and that information
+is robust to changes in the observation model (Spearman 0.91--0.97 across renderer versions).
+The harder questions remain open, and we report them in detail. A first, striking result, that \emph{Conus} sits just past a Hopf
+bifurcation, turned out to be the network's default answer for images it cannot place: it disappears under outlier exposure.
+Posterior-predictive simulations are not closer to the photographs than prior-predictive ones. Tent species lean towards the
+mk mechanism (median $\log B_{\mk:\AI} \approx +0.8$), spotted species towards AI, but two classifiers that are each calibrated on
+simulations disagree on real tents by $\approx 0.6$ nats, which sets a systematic floor of the same size as the signal.
+A test of the arrow of time shows that mk dynamics leave a clear time-asymmetric signature that is largely absent in the photographs
+once lighting gradients are removed, with two exceptions (\emph{C.~pennaceus}, \emph{C.~episcopatus}).
+We conclude that single photographs constrain coarse pattern statistics reliably, but that deciding between mechanisms requires
+closing a sim-to-real gap that is invisible to standard simulation-based calibration.
+Code, results and figures are openly available.
+\end{abstract}
+
+\section{Introduction}
+
+Mollusc shells grow by accretion at a one-dimensional edge, the mantle lip. Pigment is deposited along the edge as it advances,
+so a shell is a space--time plot of a one-dimensional pattern-forming system: position along the lip is space, the growth
+direction is time. Since \citet{ermentrout1986} and \citet{meinhardt1987}, reaction--diffusion (RD) and neural models of this
+process have reproduced nearly every pattern class seen on real shells \citep{meinhardt2009,fowler1992,boettiger2009}.
+Cone snails are a natural test bed: about a thousand species, many with spectacular patterns, a molecular phylogeny
+\citep{puillandre2014} and thousands of museum photographs in public biodiversity databases \citep{gbif}.
+
+What has been missing is the inverse direction: given a photograph, which parameters (or which mechanism) produced the pattern,
+and with what uncertainty? This is a likelihood-free problem. The forward model is a stiff nonlinear PDE plus a photographic
+observation process with many unknowns (scale, growth rate, crop, lighting, optics), and the likelihood is intractable.
+Simulation-based inference (SBI) \citep{cranmer2020} addresses exactly this setting. Neural posterior estimation (NPE)
+\citep{papamakarios2016,greenberg2019,lueckmann2021,radev2022} trains a conditional density estimator $q_\phi(\theta\mid x)$ on
+simulated pairs $(\theta,x)$, after which inference on any new image is a single forward pass (``amortised'').
+The same idea gives amortised model comparison with a classifier \citep{radev2023}.
+
+The project began with three questions. (i)~Do the posteriors carry species-specific information that could be used in a
+phylogenetic comparative analysis? (ii)~Do \emph{Conus} patterns cluster near a bifurcation (Turing or Hopf onset), as is sometimes
+argued for biological pattern formation? (iii)~Is the tent pattern produced by a three-component mechanism with a global
+signal \citep{meinhardt1987}, rather than by a two-component activator--inhibitor system?
+The answers we can give are mixed, and the negative parts are the more instructive. Our contributions are:
+\begin{itemize}
+  \item A complete, open pipeline: GPU simulators of the AI, activator--substrate and mk models; a photo renderer with an explicit
+        crop-aspect nuisance; NPE with outlier exposure; amortised model choice; and a four-class classifier that separates
+        orientation-free texture evidence from time-axis evidence.
+  \item Calibration on simulations and a battery of real-data controls (phase randomisation, transposition, time reversal,
+        high-pass filtering, posterior-predictive checks) on 2,346 photographs.
+  \item A documented sequence of apparent findings that did not survive controls, including a near-Hopf placement that is an
+        extrapolation artefact and a time-axis verdict driven by the crop aspect, together with what does survive.
+\end{itemize}
+
+\section{Models}
+\label{sec:models}
+
+All models describe two or three concentrations on a one-dimensional growing edge $x\in[0,L]$ with no-flux (Neumann) ends, written in
+dimensionless form so that only combinations a photograph can constrain remain. Time is scaled by the activator decay rate and
+space by the activator diffusion length $\sqrt{D_a/r_a}$. A frozen source-density field $\sigma(x)=1+\delta\,\eta(x)$ with
+$\eta$ white noise (Meinhardt's cell-to-cell variability) seeds the patterns.
+
+\paragraph{Activator--inhibitor with saturation (AI).}
+\begin{align}
+  \partial_t A &= \sigma\,\frac{A^2/B + \kappa_a}{1+\kappa_s A^2} - A + \partial_x^2 A, \\
+  \partial_t B &= \rho\,(\sigma A^2 - B) + \kappa_b + d\,\partial_x^2 B,
+\end{align}
+with targets $\theta_\AI=(d,\rho,\kappa_a,\kappa_b,\kappa_s)$, where $d=D_b/D_a$ and $\rho=r_b/r_a$ \citep{gierer1972,meinhardt2009}.
+Depending on $\theta$ the homogeneous steady state is linearly stable, Turing-unstable (a finite wavenumber grows; stationary
+stripes in the space--time plot) or Hopf-unstable (oscillations; travelling waves and synchronous lines).
+We label each draw by linear stability of the homogeneous state, using the dispersion relation of the Jacobian.
+
+\paragraph{Meinhardt--Klingler model with a hormone (mk).}
+Tents arise when travelling waves annihilate on collision and new backward waves branch off. Meinhardt and Klingler obtained
+this with a third, homogeneous substance $C$ produced by all active cells that sets the inhibitor lifetime \citep{meinhardt1987}:
+\begin{align}
+  \partial_t A &= \frac{\sigma A^2}{(1+\kappa_s A^2)(\kappa_b+B)} + \kappa_a - A + \partial_x^2 A, \\
+  \partial_t B &= \frac{\sigma A^2}{1+\kappa_s A^2} - \frac{\rho}{C}\,B + d\,\partial_x^2 B, \\
+  \frac{dC}{dt} &= \rho_c\,(\langle A\rangle_x - C).
+\end{align}
+When few cells are active, $C$ drops, the inhibitor behind a wave decays quickly, the refractory zone shortens and backward waves
+branch off. Targets are $\theta_\mk=(d,\rho,\kappa_a,\kappa_b,\kappa_s,\rho_c)$. At Meinhardt's \emph{Oliva} values the rest state is
+linearly \emph{stable} but excitable: tents need no bifurcation of the homogeneous state. We also implemented the activator--substrate
+model; it behaves like AI in every test below and is omitted for brevity.
+
+\paragraph{Priors.} Parameters are log-uniform in boxes chosen so that a reasonable fraction of draws forms a visible pattern
+(Appendix~\ref{app:hyper}). Simulation banks keep only patterned draws, so all posteriors are relative to this ``patterned'' prior.
+
+\section{Simulation and observation model}
+\label{sec:sim}
+
+\paragraph{Simulator.} Each simulation evolves $N=256$ cells for 128 recorded rows. Diffusion uses the exact propagator in the
+discrete cosine basis, so stiff (Turing-regime) parameters cost nothing extra. The reaction step is linearly implicit (IMEX),
+which removes a stiffness instability present in an earlier explicit version. Simulator nuisances are the grid spacing $h$ in units of the
+activator length (the photo scale), the time per recorded row $\Delta t_{\rm row}$ (the growth rate), $\delta$ and the
+initial perturbation. Banks contain $10^5$ patterned simulations per model (90\% train, 10\% held out).
+
+\paragraph{Renderer.} A photograph differs from a clean field in many ways that are not of interest. The renderer draws them
+afresh for every training image and NPE marginalises over them: crop position and size, rotation, shear, shell bending, a
+pigment transfer curve with threshold and gain, background and foreground colours, inversion, lighting gradient, radial
+fall-off, specular highlights, grain, blur and resampling along the time axis. Three versions were used. \textbf{v2} matched the
+real images' high-frequency spectrum (grain before blur, resolution loss on the time axis only). \textbf{v3} adds the crop
+aspect $\alpha$, with $\log_{10}\alpha\sim U(-0.3,1)$ (Section~\ref{sec:arrow}).
+Figure~\ref{fig:patterns} shows clean fields, renders and real crops.
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig1_architecture.pdf}
+  \caption{Pipeline. Top: simulations from the prior are rendered into synthetic photographs and used once to train an encoder
+  with two heads, a conditional spline flow for $q_\phi(\theta\mid x)$ and a classifier for $p(M\mid x)$. Bottom: real crops pass
+  through the same networks. Every real-data result is checked against nulls, transposed and time-reversed images and by
+  posterior-predictive simulation (thumbnails: a \emph{C.~textile} crop and three posterior-predictive draws).}
+  \label{fig:arch}
+\end{figure}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig2_patterns.pdf}
+  \caption{(a) Clean simulated fields, time running down. AI produces stripes and lines; mk produces tents from a stable,
+  excitable rest state. (b) Renderings with the v3 renderer (independent nuisance draws, so crops differ from (a)).
+  (c) Real crops from GBIF images (all CC-BY 4.0; attribution in Appendix~\ref{app:attr}).}
+  \label{fig:patterns}
+\end{figure}
+
+\section{Inference}
+\label{sec:inference}
+
+\paragraph{Neural posterior estimation.} A ResNet-18 encoder \citep{he2016} maps the standardised $128\times128$ image to a context
+$h\in\mathbb R^{128}$, and a conditional rational-quadratic spline coupling flow \citep{durkan2019} with 8 layers models the
+density of $z=\operatorname{atanh}(u)$, where $u\in(-1,1)^D$ is $\log_{10}\theta$ mapped affinely from the prior box. This gives the
+flow exactly the box support. Training minimises
+\begin{equation}
+  \mathcal L(\phi) = -\,\E_{p(\theta)\,p(\xi)\,p(x\mid\theta,\xi)}\big[\log q_\phi(\theta\mid x)\big]
+  = \E_{p(x)}\,\KL\big(p(\theta\mid x)\,\|\,q_\phi(\theta\mid x)\big) + \text{const},
+\end{equation}
+where $\xi$ collects simulator and renderer nuisances. The minimiser over a sufficiently flexible family is the true posterior
+marginalised over $\xi$. Nuisances are redrawn every batch.
+
+\paragraph{Outlier exposure.} Amortised estimators extrapolate arbitrarily on inputs unlike the training data
+\citep{hermans2022,schmitt2023}. We replace a fraction $f=0.15$ of every batch by null images that carry no information
+about $\theta$: Fourier-phase-randomised copies of other renders and power-law noise, paired with parameters drawn from the prior. For a
+null image $x_0$ independent of $\theta$ the loss term is $-\E_{p(\theta)}\log q_\phi(\theta\mid x_0)$, minimised by
+$q_\phi(\cdot\mid x_0)=p(\theta)$. Nulls are therefore taught to return the prior, and real images that look like nulls do the same,
+instead of receiving a confident arbitrary answer \citep{hendrycks2019}.
+
+\paragraph{Information gain.} We summarise how much a posterior learned by
+$\mathrm{IG}=\sum_i\log(\sigma_{{\rm prior},i}/\sigma_{{\rm post},i})$, the KL divergence between Gaussian approximations with
+identical means. A shell is called informative if $\mathrm{IG}>1$ nat.
+
+\paragraph{Amortised model choice.} A classifier $p_\psi(M\mid x)$ with the same encoder and a linear head is trained with
+cross-entropy on balanced classes. Its minimiser is $p(M\mid x)=p(x\mid M)/\sum_{M'}p(x\mid M')$, with each evidence integrated over
+that model's parameter and nuisance priors. The logit difference is the log Bayes factor,
+$\log B_{\mk:\AI}(x)=\operatorname{logit}p_\psi(\mk\mid x)$. Null images get the uniform target. Because the original mk bank used a wider
+photo-scale prior than the AI bank, and a classifier then learned to detect scale (a real but uninteresting difference between
+the two priors), the AI bank used for model choice was re-simulated under mk's scale prior (``AI-wide'').
+
+\paragraph{Separating texture from the time axis.} A shell image has a distinguished axis: rows are time. With four classes
+$\{\AI,\AI^\T,\mk,\mk^\T\}$, where $M^\T$ denotes renders of model $M$ with space and time exchanged, and with the time direction
+randomised during training, the symmetrised logits $\tilde z_c(x)=\tfrac12[z_c(x)+z_{\bar c}(x^\T)]$ ($\bar c$ toggles $\T$) give
+\begin{align}
+  \log B_{\rm sym}(x) &= \mathrm{LSE}(\tilde z_\mk,\tilde z_{\mk^\T}) - \mathrm{LSE}(\tilde z_\AI,\tilde z_{\AI^\T}),\\
+  \Delta(x) &= (\tilde z_\mk-\tilde z_{\mk^\T}) - (\tilde z_\AI-\tilde z_{\AI^\T}) = \log B(x)-\log B(x^\T).
+\end{align}
+$\log B_{\rm sym}$ is orientation-free texture evidence. $\Delta$ asks whether the image supports mk better with its true
+axes than with space and time swapped. By construction $\Delta(x^\T)=-\Delta(x)$, so $\Delta\approx 0$ for any image whose
+axes the network cannot tell apart, whatever the mechanism.
+
+\paragraph{Arrow of time.} The two-class classifier is trained with the growth direction known. For it,
+\begin{equation}
+  R(x) = \log B(x) - \log B(x_{\rm rev}),
+\end{equation}
+with $x_{\rm rev}$ the image with rows reversed, measures direction-specific evidence. Writing
+$\log B(x)=\tfrac12[\log B(x)+\log B(x_{\rm rev})]+\tfrac12 R(x)$, the direction-specific part of the evidence is $R/2$.
+
+\paragraph{Posterior-predictive checks.} For each target image we draw 16 parameter vectors from $q_\phi$, simulate and render
+them with fresh nuisances, and compare 32 summary features (log power in 8 radial $\times$ 3 angular Fourier bands, intensity
+quantiles, edge density) standardised by their spread in simulations. We report the distance to posterior-predictive and to
+prior-predictive images and the per-feature PIT \citep{gelman1996}.
+
+\section{Data}
+\label{sec:data}
+
+We harvested 17,281 preserved-specimen image records of \emph{Conus} from GBIF \citep{gbif} and downloaded about 11,000 images.
+An automatic pipeline segments the shell, estimates the growth axis from the body-whorl outline, straightens the image and cuts a
+band along the lip, which is resized to $128\times128$ with rows ordered in growth direction. A strict quality filter keeps
+\textbf{2,346 crops from 454 species}; 125 species have at least five shells. Licences are recorded per image: 1,489 are CC-BY and 39 CC0,
+the rest mostly CC-BY-NC(-ND) (679 CC-BY-NC-ND, 126 CC-BY-NC, 9 CC-BY-NC-SA, 4 all rights reserved). Only CC-BY and CC0 images are reproduced in this paper and the repository.
+
+For summaries we use two morphological groups defined before looking at any result: ``tent'' species
+(\emph{textile, pennaceus, canonicus, marmoreus, omaria, episcopatus, aulicus, ammiralis, bandanus, milneedwardsi, gloriamaris, amadis};
+191 shells) and ``spotted'' species (\emph{eburneus, pulicarius, leopardus, litteratus, tessulatus, arenatus, stercusmuscarum,
+betulinus, byssinus}; 183 shells). All other shells (1,972) form a third group.
+
+\section{Validation on simulations}
+\label{sec:validation}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig3_training.pdf}
+  \caption{Training. (a) Validation negative log-likelihood of the NPEs. The mk network was first trained with renderer v2 (20k
+  steps) and fine-tuned with v3 (8k steps); the jump at the switch is the cost of the extra aspect nuisance. AI and mk have 5 and
+  6 parameters, so their NLLs are not directly comparable. (b, c) Validation cross-entropy and accuracy of the AI-vs-mk classifier
+  (v2, then fine-tuned with v3) and of the four-class time-arrow classifier.}
+  \label{fig:training}
+\end{figure}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig4_calibration.pdf}
+  \caption{Calibration of the mk NPE on 1,000 held-out simulations (renderer v3). (a) Posterior mean $\pm$ sd against the true value
+  for 250 random cases, coloured by the true linear-stability regime. (b) Marginal coverage of central credible intervals for the six
+  parameters. (c) Joint calibration by TARP \citep{lemos2023}; the AI NPE is shown for comparison.}
+  \label{fig:calibration}
+\end{figure}
+
+Training curves are shown in Figure~\ref{fig:training}. On held-out simulations both NPEs are well calibrated
+(Figure~\ref{fig:calibration}, Table~\ref{tab:calib}). The TARP expected-coverage curve deviates from the diagonal by at most 0.021 (mk)
+and 0.034 (AI), and marginal coverage is within 2--4 points of nominal at every level. Recovery is moderate, as expected with this
+many nuisances: $R^2$ between 0.16 ($\kappa_s$) and 0.61 ($\rho$) for mk, and between 0.14 and 0.79 for AI.
+Simulation-based calibration rank histograms \citep{talts2018} show no systematic shape, although with 1,000 cases they are
+formally distinguishable from uniform for some parameters.
+
+\begin{table}[t]
+  \centering\small
+  \caption{Held-out simulations (1,000 each). Coverage of central 90\% intervals, range over parameters.}
+  \label{tab:calib}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lcccc}
+    \toprule
+    network & renderer & TARP max.\ dev. & 90\% coverage & $R^2$ per parameter \\
+    \midrule
+    NPE, AI ($d,\rho,\kappa_a,\kappa_b,\kappa_s$) & v2 & 0.034 & 0.89--0.91 & 0.79, 0.71, 0.50, 0.14, 0.37 \\
+    NPE, mk ($d,\rho,\kappa_a,\kappa_b,\kappa_s,\rho_c$) & v3 & 0.021 & 0.88--0.92 & 0.35, 0.61, 0.51, 0.54, 0.16, 0.35 \\
+    \midrule
+    & & accuracy & AUC & ECE \\
+    classifier AI vs mk & v3 & 0.929 & 0.982 & 0.007 \\
+    classifier $\{\AI,\AI^\T,\mk,\mk^\T\}$ & v3 & 0.909 & -- & 0.003 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\section{Results on photographs}
+\label{sec:results}
+
+\subsection{A cautionary result: the near-Hopf default}
+\label{sec:hopf}
+The first network (AI model, renderer v1, no outlier exposure), applied to a pilot set of 109 shells from 16 species, placed 93\% of
+them in the Hopf regime with $P(\text{Hopf})>0.8$, just past onset (largest real part of the linearised growth rates
+$\approx 0.09$, the 10th percentile of the prior's Hopf range). Read at face value: \emph{Conus} sits just past a Hopf bifurcation.
+Null controls removed this reading. Pink ($1/f^2$) noise received the same posterior (99\% with $P(\text{Hopf})>0.8$, same growth
+rate, same $(d,\rho)$), and so did transposed, high-pass filtered and binarised shells. Real shells were mapped onto a few ``hub''
+simulations: one simulation was the nearest neighbour of 26 shells. The near-onset placement is what the network extrapolates to
+for broadband textures it cannot place. With outlier exposure, nulls return the prior and the effect disappears. We stress this
+because the posterior was calibrated on simulations throughout. Calibration on simulations says nothing about inputs from
+outside the simulator's range \citep{hermans2022}.
+
+\subsection{Species information is real and robust}
+\label{sec:species}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig6_species.pdf}
+  \caption{What the mk NPE (v3, with outlier exposure) learns from photographs. (a) Information gain for real crops, transposed
+  crops and phase-randomised nulls. (b) Species medians of two posterior means (shells with IG $>1$, species with at least 5 such
+  shells; error bars: standard error). Tent species and spotted species occupy different regions. (c) Species $F$ statistics
+  across 125 species for each posterior mean and for IG; phase randomisation removes the species signal.}
+  \label{fig:species}
+\end{figure}
+
+With the mk NPE and renderer v3, 576 of 2,346 shells (25\%) are informative and no phase-randomised null is
+(Figure~\ref{fig:species}a). Posterior means differ strongly between species: $F$ ranges from 4.4 ($\rho$) to 11.4 ($d$) across 125
+species, against 0.9--1.4 after phase randomisation (Figure~\ref{fig:species}c). The species signal is therefore morphological, not
+a matter of the intensity histogram or spectrum alone. Tent and spotted species separate in parameter space
+(Figure~\ref{fig:species}b). Tent species read as linearly stable, excitable media with low inhibitor diffusion ($d\approx 0.02$, as
+in Meinhardt's \emph{Oliva}), spotted species as oscillatory media closer to Hopf onset.
+
+The estimates are robust to the observation model. Between the v2 and v3 renderers, which differ in the crop-aspect nuisance,
+per-shell information gains correlate with Spearman $\rho_s=0.92$. For the shells informative under both, the posterior means
+correlate with $\rho_s=0.97, 0.97, 0.95, 0.96, 0.92, 0.91$ ($d,\rho,\kappa_a,\kappa_b,\kappa_s,\rho_c$), with median shifts of at most 0.07~dex.
+
+\subsection{Posterior-predictive adequacy}
+\label{sec:ppc}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=0.78\textwidth]{figures/fig5_ppc_examples.pdf}
+  \caption{Posterior-predictive draws (mk, v3) for six informative shells: random draws from $q_\phi(\theta\mid x)$, simulated and rendered
+  with fresh nuisances. The draws share coarse statistics with the photograph (scale, orientation, line density) but rarely the pattern
+  itself. Images CC-BY 4.0, see Appendix~\ref{app:attr}.}
+  \label{fig:ppc}
+\end{figure}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig8_ppc_pit.pdf}
+  \caption{Posterior-predictive calibration on 251 informative real shells and 300 held-out simulations. (a) For each of 32 summary
+  features, the fraction of targets whose PIT is below 0.05 or above 0.95 (nominal 0.10), for the mk NPE with renderer v2 and v3.
+  Shaded columns are Fourier bands along the time axis. (b) Ratio of posterior-predictive to prior-predictive feature distance.}
+  \label{fig:pit}
+\end{figure}
+
+Posterior-predictive checks are where the method is weakest (Figures~\ref{fig:ppc} and \ref{fig:pit}). Draws reproduce coarse statistics
+but rarely the pattern. For informative real shells the median posterior-predictive distance is 0.96 times the prior-predictive one
+(62\% below 1), against 0.93 (68\%) for held-out simulations. Uninformative shells are at 1.00. Per feature, the v3 renderer brings
+the average extreme-PIT rate on informative shells from 0.12 to 0.09 (nominal 0.10). It removes a third of the misfit in the
+fine-scale time-axis bands (0.27 to 0.18), which earlier we had attributed to optics. The remaining misfit has a consistent sign:
+real crops have less fine-scale power along time than the posterior predicts (mean PIT 0.22).
+With renderer v2, mk was closer than AI to tent shells (posterior-predictive distance ratio 0.88, better for 85\% of tent shells), but
+neither model reproduces tents or spots in a way a human would accept.
+
+\subsection{Model choice: tents lean mk, but below the systematic floor}
+\label{sec:mc}
+
+\begin{figure}[t]
+  \centering\includegraphics[width=\textwidth]{figures/fig7_model_choice.pdf}
+  \caption{Model choice and the arrow of time. (a) Reliability of the AI-vs-mk classifier on held-out simulations (inset: ROC).
+  (b) $\log B_{\mk:\AI}$ for real shells by group; phase-randomised nulls all lie within $|{\log B}|<0.1$. (c) Species medians with
+  95\% bootstrap intervals for tent (orange) and spotted (blue) species with at least 10 shells. (d) Time-axis evidence $\Delta$
+  from the four-class classifier. (e) On simulations, $\Delta$ is invariant to the crop aspect $\alpha$; the grey band is the
+  range of real crops. (f) Arrow-of-time statistic $R$ for full crops and for the high-pass (pattern-only) component.}
+  \label{fig:mc}
+\end{figure}
+
+The AI-vs-mk classifier is reliable on simulations (Figure~\ref{fig:mc}a). On photographs it separates the morphological groups:
+median $P(\mk\mid x)=0.69$ for tents (71\% above 0.5), 0.47 for spots, 0.51 for the rest; tents vs spots Mann--Whitney
+$p=10^{-14}$. The most mk-like species are \emph{pennaceus} (0.90), \emph{omaria}, \emph{episcopatus}, \emph{textile},
+\emph{marmoreus} and \emph{canonicus}; the most AI-like are \emph{eburneus} (0.33), \emph{pulicarius} and \emph{litteratus}
+(Figure~\ref{fig:mc}c). The result is unchanged between renderers (tents 0.71 with v2, 0.69 with v3).
+
+The decomposition of Section~\ref{sec:inference} tells a less flattering story. For tents, the orientation-aware part of the
+four-class model is small ($\log B_{\rm full}=+0.17$) and the time-axis part is negative ($\Delta=-1.40$, 12\% of tent shells
+above zero), i.e.\ AI-like. Spots are AI-like on every component ($\Delta=-2.40$, texture $-1.78$). Calibrating these outputs against
+simulations with a $k$-nearest-neighbour model in (orientation, texture, $\Delta$) space gives $P(\mk)\approx 0.38$ for the 58\% of tent
+shells that lie inside the simulations' range and $0.04$ for spots.
+The two classifiers are each calibrated on simulations, yet on real tents they differ by $\approx 0.6$ nats. We show in
+Section~\ref{sec:arrow} that the difference is not direction-of-time evidence. It is classifier disagreement under distribution shift,
+the same size as the signal, and it sets the systematic floor for image-level Bayes factors in this setting.
+
+\subsection{Time axis, crop aspect and the arrow of time}
+\label{sec:arrow}
+
+An earlier version of the time-axis result had a different cause. The crop pipeline cuts a band that spans a median of 244 pixels of
+shell along space and 65 along time, and resizes it to a square. Every crop is therefore squeezed by $\alpha\approx 3.8$ along
+space, which divides the slope of every line by 3.8 and turns oblique tent edges nearly vertical, i.e.\ Turing-like.
+Renderer v3 makes $\alpha$ a nuisance with $\log_{10}\alpha\sim U(-0.3,1)$. The retrained four-class classifier is invariant to it on
+simulations (Figure~\ref{fig:mc}e; AUC on $\Delta$ 0.970 at $\alpha=1$ and 0.968 at $\alpha=3.8$), and it still finds the time axis
+of real crops ($P(\text{correct axis})=0.98$). The verdict on real shells did not change: $\Delta$ for tents is $-1.40$ (v3) vs
+$-1.53$ (v2). A more troubling observation remains. On physically square windows of the same shells, the network cannot find the
+time axis at all (orientation logit $\approx 1$, against $\approx 11$ for simulations at $\alpha=1$). At physical aspect, real
+\emph{Conus} patterns carry less space--time anisotropy than any simulation of either model.
+
+The arrow-of-time test (Figure~\ref{fig:mc}f, Table~\ref{tab:rev}) asks whether photographs carry the time asymmetry that mk dynamics
+produce. They do in simulations: $R=+1.46$ for mk and $-0.21$ for AI. On full real crops $R$ is small but significantly positive
+($+0.24$ for the large ``other'' group, $p=2\times10^{-88}$). Real crops have a strong smooth brightness gradient along the growth
+axis (median correlation of row index with low-pass intensity $+0.70$). We therefore split each crop into a low-pass part $L$
+(Gaussian, $\sigma=12$ px) and the pattern $H=x-L$. In mk simulations the arrow lives in the pattern ($R_H=+1.35$). In photographs
+it mostly does not. The ``other'' group drops to $+0.05$, tents to $+0.13$ ($p=0.08$) and spots to $+0.03$. Two tent species keep an
+mk-sized arrow, \emph{C.~pennaceus} ($R_H=+1.86$, 82\% of shells positive) and \emph{C.~episcopatus} ($+0.97$, 76\%). \emph{C.~marmoreus}
+keeps half of its arrow. \emph{C.~textile}, the archetypal tent shell, has none ($-0.34$). For tents the direction-specific evidence $R/2$
+is about 0.07 nats, far too small to explain the 0.6-nat difference between the two classifiers.
+
+\begin{table}[t]
+  \centering\small
+  \caption{Arrow-of-time statistic $R=\log B(x)-\log B(x_{\rm rev})$, median (fraction $>0$), for full crops and for the high-pass
+  component $H$ only. Wilcoxon $p$ for real groups.}
+  \label{tab:rev}
+  \begin{tabular}{lcc}
+    \toprule
+    & full crop & pattern only ($H$) \\
+    \midrule
+    mk simulations & $+1.46$ (0.79) & $+1.35$ (0.75) \\
+    AI simulations & $-0.21$ (0.38) & $-0.30$ (0.38) \\
+    real, tents (191) & $+0.17$ (0.57), $p=0.01$ & $+0.13$ (0.57), $p=0.08$ \\
+    real, spots (183) & $+0.07$ (0.55), $p=0.05$ & $+0.03$ (0.55), $p=0.08$ \\
+    real, other (1,972) & $+0.24$ (0.68), $p=2\times10^{-88}$ & $+0.05$ (0.63) \\
+    \midrule
+    \emph{C.~pennaceus} (17) & $+1.76$ & $+1.86$ (0.82) \\
+    \emph{C.~episcopatus} (17) & $+0.95$ & $+0.97$ (0.76) \\
+    \emph{C.~marmoreus} (22) & $+1.14$ & $+0.61$ (0.73) \\
+    \emph{C.~canonicus} (38) & $-0.12$ & $-0.02$ (0.50) \\
+    \emph{C.~omaria} (10) & $-0.33$ & $-0.04$ (0.50) \\
+    \emph{C.~textile} (46) & $-0.05$ & $-0.34$ (0.43) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{What single photographs determine.} Coarse pattern statistics are reliably encoded: posteriors carry species
+information that is morphological (phase-randomisation-sensitive), stable across observation models and sizeable for a quarter of
+all crops. This is enough to treat posterior summaries as noisy species traits in a phylogenetic comparative analysis,
+propagating each species' posterior variance as measurement error.
+
+\paragraph{What they do not determine.} Mechanism. The posterior-predictive check fails in a way that simulation-based
+calibration cannot detect, because calibration is a statement about the simulator's own output distribution. Our sequence of
+corrections (outlier exposure, a photo-matched renderer, a crop-aspect nuisance) each removed a specific artefact without making
+the simulations look like shells. The quantity that matters for model choice, the disagreement between two calibrated
+classifiers on the same real images ($\approx 0.6$ nats for tents), is of the same order as the evidence itself
+($\approx 0.8$ nats). We regard this as a general caution for amortised model comparison on real data
+\citep{schmitt2023,hermans2022}: classifier disagreement under distribution shift is a cheap and informative estimate of the
+systematic error. It should be reported next to any Bayes factor.
+
+\paragraph{Where the gap may come from.} Three findings point at the observation model rather than the kinetics. Real crops lack
+fine-scale power along time. At physical aspect they are nearly isotropic, unlike any simulation. Their apparent arrow of time is
+mostly a lighting gradient. Possible causes include crops whose rows are not exactly growth lines, a 2-D projection of a curved
+growth front, and pattern modification after deposition. The mk model also lacks known biology: the hormone is a single global
+scalar, the edge has fixed length, and neural models \citep{ermentrout1986,boettiger2009} are not considered.
+
+\paragraph{Limitations.} The crop pipeline is automatic and its failures are only partly filtered. Group definitions are
+morphological labels at species level. Priors are conditioned on producing a visible pattern. The image resolution
+($128^2$) limits fine-scale information. Images are museum photographs taken under heterogeneous conditions.
+
+\paragraph{Outlook.} The robust output, species-level posterior summaries with uncertainties, can be mapped onto a molecular
+phylogeny \citep{puillandre2014} to test phylogenetic signal and reconstruct ancestral pattern regimes, with $P(\mk)$ entering as
+an uncertain trait. Deciding the mechanism behind tents from photographs will require closing the sim-to-real gap first, most
+likely with growth-line-aligned crops at higher resolution.
+
+\section*{Code and data availability}
+Code, compact result files and the scripts that produce every figure are at
+\url{https://github.com/fekoester/inverse-morphogenesis} (MIT licence). Per-shell results with GBIF occurrence identifiers,
+licences and rights holders are in \texttt{results/shells.csv}. Images remain under their original licences and are not
+redistributed, except the CC-BY examples credited below.
+
+\section*{Acknowledgements}
+We thank the institutions and photographers who publish specimen images openly through GBIF, in particular the Muséum national
+d'Histoire naturelle (Paris), the Natural History Museum Rotterdam, the Natural History Museum (London), Te Papa Tongarewa and the
+Florida Museum of Natural History.
+Code, analyses and text were developed with the assistance of an AI coding assistant (Claude, Anthropic); the author
+designed the study and is responsible for all content.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\appendix
+\section{Hyperparameters}
+\label{app:hyper}
+\begin{table}[h]
+  \centering\small
+  \begin{tabular}{lp{0.68\textwidth}}
+    \toprule
+    AI prior ($\log_{10}$) & $d\in[-1,2.5]$, $\rho\in[-1.5,1]$, $\kappa_a\in[-3,0]$, $\kappa_b\in[-4,0]$, $\kappa_s\in[-4,0]$ \\
+    mk prior ($\log_{10}$) & $d\in[-3,1]$, $\rho\in[-2,0]$, $\kappa_a\in[-5,-1]$, $\kappa_b\in[-2,0]$, $\kappa_s\in[-1.5,0.5]$, $\rho_c\in[-1.5,0.5]$ \\
+    simulator nuisances & $\log_{10}h\in[-0.7,0.5]$ (AI-wide and mk), $\log_{10}\Delta t_{\rm row}\in[-1,0.3]$, $\delta\in[0,0.15]$ \\
+    bank & $10^5$ patterned simulations per model, $256$ cells $\times$ 128 rows, last shard held out \\
+    encoder & ResNet-18, width 64, context 128 \\
+    flow & 8 rational-quadratic spline coupling layers, 8 bins, atanh box map \\
+    optimisation & AdamW, lr $3\times10^{-4}$ (fine-tuning $2\times10^{-4}$), cosine schedule with warm-up, batch 256 \\
+    training & mk NPE 20k steps (v2) + 8k (v3); AI NPE 6k (v2, from an earlier run); classifiers 6k steps \\
+    outlier exposure & 15\% of each batch; phase-randomised renders and power-law noise \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Image attribution}
+\label{app:attr}
+All photographs shown are CC-BY 4.0 records retrieved through GBIF (occurrence identifier, rights holder, institution):
+\emph{C.~textile} 2570132139 (J.~Trausel, F.~Slieker; Natural History Museum Rotterdam);
+\emph{C.~episcopatus} 2570130922 (J.~Trausel, F.~Slieker; NMR);
+\emph{C.~marmoreus} 2576191938 (The Trustees of the Natural History Museum, London) and 1019716752 (A.~Lardeur; MNHN);
+\emph{C.~canonicus} 1037398125 (C.~Walliang; MNHN);
+\emph{C.~eburneus} 1019715461 (A.~Lardeur; MNHN);
+\emph{C.~pulicarius} 1037398519 (A.~Lardeur; MNHN).
+Crops are derived works (cropped, straightened, rescaled, converted to grey).
+
+\end{document}

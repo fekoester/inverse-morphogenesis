@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Full step-2/3 pipeline for one model. Waits for the shared GPU first.
 #
-#   PY=/home/felix/venvs/rocm/bin/python bash scripts/run_pipeline.sh ai
+#   PY=/path/to/venv/bin/python bash scripts/run_pipeline.sh ai
 #
 # Env overrides: N_ACCEPT (default 200000), STEPS (100000), FREE_GB (6),
 # MAX_BUSY (50), VRAM_FRAC (0.4), BANK (bank), RUN (runs/<model>_v1)
