@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inverse morphogenesis — reading reaction–diffusion off cone-snail shells</title>
+<meta name="description" content="Amortised simulation-based inference of Meinhardt reaction–diffusion mechanisms from 2,346 museum photographs of Conus shells.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<style>
+  :root{
+    --ink:#1d1d1f; --muted:#5f6368; --rule:#e4e4e7; --bg:#fcfcfb; --card:#ffffff;
+    --ai:#257de0; --mk:#f47230; --aqua:#00b894; --violet:#6a4ce2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --ink:#ececec; --muted:#a3a3a8; --rule:#2e2e33; --bg:#141416; --card:#1c1c1f; }
+    figure img{ background:#fff; border-radius:6px; }
+  }
+  *{box-sizing:border-box}
+  html{font-size:17px}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Charter","Iowan Old Style","Georgia",serif;line-height:1.6}
+  .wrap{max-width:860px;margin:0 auto;padding:0 1.25rem}
+  header{padding:4.5rem 0 2.5rem;border-bottom:1px solid var(--rule)}
+  .kicker{font:600 .78rem/1 system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mk)}
+  h1{font-size:2.35rem;line-height:1.15;margin:.7rem 0 .9rem;font-weight:700}
+  .lede{font-size:1.2rem;color:var(--muted);margin:0 0 1.6rem}
+  .author{font:500 .95rem system-ui,sans-serif;color:var(--muted)}
+  .btns{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.4rem}
+  .btn{font:600 .9rem system-ui,sans-serif;text-decoration:none;padding:.6rem 1.05rem;border-radius:999px;
+       border:1px solid var(--rule);color:var(--ink);background:var(--card)}
+  .btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  h2{font-size:1.5rem;margin:3.2rem 0 .8rem}
+  h3{font:700 1.02rem system-ui,sans-serif;margin:2rem 0 .4rem}
+  p{margin:.7rem 0}
+  a{color:var(--ai)}
+  figure{margin:1.8rem 0;}
+  figure.wide{margin-left:-6vw;margin-right:-6vw}
+  @media (max-width:1000px){figure.wide{margin-left:0;margin-right:0}}
+  figure img{width:100%;height:auto;display:block}
+  figcaption{font:.86rem/1.5 system-ui,sans-serif;color:var(--muted);margin-top:.6rem}
+  .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin:1.5rem 0}
+  .card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:1rem 1.1rem}
+  .card .tag{font:700 .72rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+  .card.ok .tag{color:var(--aqua)} .card.warn .tag{color:var(--mk)}
+  .card h4{margin:.35rem 0 .35rem;font:700 1rem/1.35 system-ui,sans-serif}
+  .card p{margin:0;font:.9rem/1.5 system-ui,sans-serif;color:var(--muted)}
+  .num{font:700 2rem/1 system-ui,sans-serif}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin:2rem 0}
+  .stats div{border-left:3px solid var(--rule);padding-left:.8rem}
+  .stats span{display:block;font:.82rem system-ui,sans-serif;color:var(--muted)}
+  ol.steps{padding-left:1.2rem} ol.steps li{margin:.6rem 0}
+  .callout{border-left:3px solid var(--mk);padding:.2rem 0 .2rem 1rem;margin:1.5rem 0;color:var(--ink)}
+  pre{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:.9rem 1rem;overflow-x:auto;
+      font:.84rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  footer{margin:4rem 0 3rem;padding-top:1.5rem;border-top:1px solid var(--rule);font:.85rem/1.6 system-ui,sans-serif;color:var(--muted)}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:.2rem 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">Simulation-based inference · pattern formation</div>
+    <h1>Inverse morphogenesis: reading reaction–diffusion off cone-snail shells</h1>
+    <p class="lede">How much of the mechanism behind a shell pattern can a neural network recover from one museum photograph?
+      We trained it on hundreds of thousands of simulated shells, then asked 2,346 real ones.</p>
+    <div class="author">Felix Köster · 2026</div>
+    <div class="btns">
+      <a class="btn primary" href="paper.pdf">Read the paper (PDF)</a>
+      <a class="btn" href="https://github.com/fekoester/inverse-morphogenesis">Code on GitHub</a>
+      <a class="btn" href="https://github.com/fekoester/inverse-morphogenesis/blob/main/results/shells.csv">Per-shell results (CSV)</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<h2>A shell is a space–time diagram</h2>
+<p>A cone snail grows its shell one thin rim at a time, and cells along that rim deposit pigment as they go.
+The finished shell is therefore a record of a <em>one-dimensional</em> pattern-forming system unrolled in time:
+space runs along the rim, time runs away from the apex. In the 1980s Hans Meinhardt showed that small
+reaction–diffusion models reproduce the whole zoo of shell patterns: stripes, spots, travelling waves and the famous
+"tents" of <em>Conus textile</em>.</p>
+<p>This project runs that idea backwards. Given a photograph, which parameters, and which mechanism, produced the pattern?</p>
+
+<div class="stats">
+  <div><div class="num">2,346</div><span>shell photographs from museum collections (GBIF)</span></div>
+  <div><div class="num">454</div><span>species of <em>Conus</em></span></div>
+  <div><div class="num">2</div><span>competing mechanisms: activator–inhibitor and Meinhardt–Klingler</span></div>
+  <div><div class="num">25%</div><span>of shells give informative posteriors (0% of noise controls)</span></div>
+</div>
+
+<figure class="wide">
+  <img src="figures/fig2_patterns.png" alt="Simulated fields, rendered synthetic photos and real shells">
+  <figcaption>(a) Clean simulations, time running down: the activator–inhibitor model (AI) makes stripes and lines, and
+    the Meinhardt–Klingler model (mk) makes tents. (b) The same physics after the stochastic "photo" renderer.
+    (c) Real shell crops (CC BY 4.0 museum images).</figcaption>
+</figure>
+
+<h2>What we found</h2>
+<div class="findings">
+  <div class="card ok"><div class="tag">Works</div><h4>Calibrated posteriors on simulations</h4>
+    <p>TARP deviation ≤ 0.034; 90% credible intervals cover 89–91% of true values. The model-choice classifier reaches 93% accuracy with calibration error 0.007.</p></div>
+  <div class="card ok"><div class="tag">Works</div><h4>Photos carry species information</h4>
+    <p>Posterior means separate species (F up to 11.4, against ≈ 1 for phase-randomised controls), and they survive a change of observation model (Spearman 0.91–0.97).</p></div>
+  <div class="card warn"><div class="tag">Artefact found</div><h4>"Just past a Hopf bifurcation" was a default answer</h4>
+    <p>An early headline result was what the network says when it cannot place an image. Training it with null images removed it.</p></div>
+  <div class="card warn"><div class="tag">Open</div><h4>Mechanism choice sits at the systematic floor</h4>
+    <p>Tent species lean mk and spotted species lean AI, but two calibrated classifiers disagree by ≈ 0.6 nats on real tents, about the size of the effect.</p></div>
+  <div class="card warn"><div class="tag">Open</div><h4>The arrow of time is mostly missing</h4>
+    <p>mk dynamics are clearly time-asymmetric in simulation. In photographs the asymmetry largely vanishes once lighting gradients are removed. <em>C. pennaceus</em> and <em>C. episcopatus</em> are the exceptions.</p></div>
+</div>
+<p class="callout"><strong>Bottom line.</strong> Single photographs reliably constrain coarse pattern statistics. Telling mechanisms
+apart needs a sim-to-real gap to be closed that standard simulation-based calibration does not see. Because every
+real-data number is tested against controls, the paper can say exactly where that boundary lies.</p>
+
+<h2>How it works</h2>
+<figure class="wide">
+  <img src="figures/fig1_architecture.png" alt="Pipeline schematic">
+  <figcaption>Pipeline. Prior draws are simulated and rendered into synthetic photographs. One encoder feeds two heads:
+    a normalising flow for the posterior \(q_\phi(\theta\mid x)\) and a classifier for \(p(M\mid x)\). Real crops
+    pass through the same networks and are checked against null, transposed and time-reversed images, and against
+    posterior-predictive simulations.</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><strong>Simulate.</strong> Dimensionless models on a growing edge of 256 cells with no-flux ends,
+    recorded for 128 time rows. The activator–inhibitor model with saturation reads
+    $$\partial_t A = \sigma\,\frac{A^2/B+\kappa_a}{1+\kappa_s A^2} - A + \partial_x^2 A,\qquad
+      \partial_t B = \rho\,(\sigma A^2 - B) + \kappa_b + d\,\partial_x^2 B,$$
+    with \(\theta=(d,\rho,\kappa_a,\kappa_b,\kappa_s)\). The Meinhardt–Klingler model adds a global hormone \(C\),
+    \(\dot C=\rho_c(\langle A\rangle_x - C)\), which sets the inhibitor lifetime \(C/\rho\). When few cells fire,
+    \(C\) drops and backward waves branch off: the tents. Diffusion is integrated exactly in the cosine basis, and
+    linear stability labels each draw as stable, Turing or Hopf.</li>
+  <li><strong>Render.</strong> A stochastic renderer adds crop, aspect ratio, rotation, shear, shell curvature,
+    pigment response, colour, lighting, highlights, blur and noise. The network must learn to ignore all of them.</li>
+  <li><strong>Learn the posterior.</strong> A ResNet-18 encoder feeds an 8-layer rational-quadratic spline flow.
+    Training maximises
+    $$\mathcal L(\phi) = \mathbb E_{\theta\sim p(\theta),\,x\sim p(x\mid\theta)}\big[\log q_\phi(\theta\mid x)\big],$$
+    which minimises \(\mathbb E_x\,\mathrm{KL}\big(p(\theta\mid x)\,\|\,q_\phi(\theta\mid x)\big)\). In 15% of each
+    batch the image is replaced by noise and the target by a prior draw. This <em>outlier exposure</em> teaches the network
+    to answer "prior" when it has nothing to go on.</li>
+  <li><strong>Compare mechanisms.</strong> With balanced classes, a classifier's logit is the log Bayes factor,
+    \(\log B_{\rm mk:AI}(x)=\operatorname{logit}p(\mathrm{mk}\mid x)\). Feeding the time-reversed image gives an
+    arrow-of-time statistic \(R=\log B(x)-\log B(x_{\rm rev})\).</li>
+  <li><strong>Distrust everything.</strong> Every number on real shells is compared with phase-randomised nulls,
+    transposed and reversed crops, and posterior-predictive simulations.</li>
+</ol>
+
+<h2>Does the inference work?</h2>
+<figure class="wide">
+  <img src="figures/fig4_calibration.png" alt="Calibration on held-out simulations">
+  <figcaption>Calibration of the mk posterior on 1,000 held-out simulations. (a) Posterior mean ± sd against truth,
+    coloured by stability regime. (b) Coverage of central credible intervals. (c) TARP joint-calibration test;
+    the diagonal is perfect calibration.</figcaption>
+</figure>
+<figure>
+  <img src="figures/fig3_training.png" alt="Training curves">
+  <figcaption>Training curves: validation negative log-likelihood of the posterior networks, and validation loss and
+    accuracy of the model-choice classifiers.</figcaption>
+</figure>
+
+<h2>What do real shells say?</h2>
+<figure class="wide">
+  <img src="figures/fig6_species.png" alt="Information gain and species structure">
+  <figcaption>(a) Information gain \(\sum_i\log(\sigma^{\rm prior}_i/\sigma^{\rm post}_i)\) for real, transposed and
+    phase-randomised crops. (b) Species medians of two posterior means: tent and spotted species occupy different regions.
+    (c) Species F statistics; phase randomisation destroys the signal.</figcaption>
+</figure>
+
+<h3>True photo vs. predicted patterns</h3>
+<figure>
+  <img src="figures/fig5_ppc_examples.png" alt="Posterior predictive examples" style="max-width:640px;margin:0 auto">
+  <figcaption>Left: a real shell. Right: patterns simulated from parameters drawn from its posterior. Scale, orientation
+    and line density match; the detailed motif often does not. That gap is the open problem.</figcaption>
+</figure>
+<figure>
+  <img src="figures/fig8_ppc_pit.png" alt="Posterior predictive calibration">
+  <figcaption>Posterior-predictive calibration over 32 image features: the fraction of extreme PIT values (nominal 10%)
+    and the posterior/prior predictive distance ratio.</figcaption>
+</figure>
+
+<h3>Which mechanism? Which way is time?</h3>
+<figure class="wide">
+  <img src="figures/fig7_model_choice.png" alt="Model choice and arrow of time">
+  <figcaption>(a) Classifier reliability on simulations. (b–c) Bayes factors for real shells and species: tents
+    (orange) lean mk, spots (blue) lean AI. (d–e) Evidence on which image axis is time, invariant to crop aspect.
+    (f) The arrow-of-time statistic is strong in simulations and weak in photographs once smooth gradients are removed.</figcaption>
+</figure>
+
+<h2>Use it</h2>
+<pre>git clone https://github.com/fekoester/inverse-morphogenesis
+cd inverse-morphogenesis
+pip install -e ".[dev,analysis]"
+pytest -q                          # unit tests
+python paper/make_figures.py       # rebuild every figure from results/
+bash scripts/smoke_test.sh         # tiny end-to-end run on CPU (~4 min)</pre>
+<p><code>results/shells.csv</code> lists, for every shell: GBIF occurrence, species, licence, information gain,
+posterior means, stability probabilities, Bayes factors and time-axis statistics.</p>
+
+</main>
+<footer>
+  <div class="wrap">
+    Code: MIT licence. Paper, figures and derived tables: CC BY 4.0. Shell photographs come from museum collections via
+    <a href="https://www.gbif.org">GBIF</a> and keep their own licences; only CC BY and CC0 images are shown, with
+    attribution in the paper's appendix. Thanks to the collections that make their specimen photographs openly available.
+  </div>
+</footer>
+</body>
+</html>

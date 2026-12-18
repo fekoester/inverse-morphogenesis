@@ -4,21 +4,20 @@ Pitch: *Gong et al. 2012 at ~15× scale.* It adds calibrated amortised inference
 mechanisms, and a test of whether *Conus* species sit near pattern-forming
 bifurcations. The headline is the proximity test; the pipeline is how we get there.
 
-## Status
+## Status (v1.0, paper released)
 
 | Step | What | State |
 |---|---|---|
 | 1 | Literature check ([literature.md](literature.md)) | done |
-| 2 | Batched 1-D shell simulator (Meinhardt AI and AS), DCT diffusion, linear stability, prior probe | done |
-| 3 | Nuisance renderer, NPE (ResNet + spline flow), calibration (SBC, TARP, coverage) | code done, smoke-tested on CPU |
-| 3a | Simulation banks, 100k patterned samples per model | running (CPU) |
-| 3b | Full NPE training plus calibration report | waiting for GPU |
-| 4 | Gong et al. 2012 neurosecretory model as a third simulator | needs the paper's equations |
-| 5 | Model comparison p(M \| x): mixed NPE or classifier | |
-| 6 | Regime map over the prior box; signed distance to the Turing/Hopf boundary (linear and empirical) | |
-| 7 | Real data: *Conus* image curation, unrolling and segmentation, posterior predictive checks, misspecification detection | |
-| 8 | Validation: reproduce Gong's 19 species; *Arothron* hybrid check (2-D extension) | |
-| 9 | Comparative analysis on ~300 tips: BM/OU with measurement error (mvMORPH), threshold model (threshBayes), ancestral reconstruction | |
+| 2 | Batched 1-D simulators: AI, AS, and Meinhardt–Klingler with hormone (mk); DCT diffusion; linear stability | done |
+| 3 | Nuisance renderer (v1 → v3 with crop aspect), NPE (ResNet + spline flow), outlier exposure, calibration | done |
+| 4 | Simulation banks (10⁵ per model), GPU training, calibration reports | done |
+| 5 | Model comparison p(M \| x): AI-vs-mk classifier, four-class time-axis classifier, time-reversal test | done |
+| 6 | Real data: 2,346 GBIF crops of 454 species, null controls, posterior-predictive checks | done |
+| 7 | Paper ([paper/main.pdf](../paper/main.pdf)) | done |
+| — | Gong et al. 2012 neurosecretory model as a further simulator | open |
+| — | Closing the sim-to-real gap (richer renderer, domain adaptation, unrolled full-shell images) | open |
+| — | Phylogenetic comparative analysis (BM/OU, threshold model) on calibrated posteriors | open, deferred until mechanism choice is above the systematic floor |
 
 ## Key questions
 

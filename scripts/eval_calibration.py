@@ -61,7 +61,12 @@ def main():
     net = NPE(D, c["ctx_dim"], c["enc_width"], c["flow_layers"], c["bins"]).to(dev)
     net.load_state_dict(st["net"])
     net.eval()
-    rcfg = RenderConfig(out_size=c["img"])
+    # Render held-out sims with the run's own nuisance renderer (v1 runs stored no renderer).
+    rc = c.get("render", "v1")
+    if isinstance(rc, dict):
+        rcfg = RenderConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in rc.items()})
+    else:
+        rcfg = RenderConfig.named(rc, out_size=c["img"])
 
     rs = np.random.RandomState(7)
     idx = rs.choice(len(val), size=min(a.n_obs, len(val)), replace=False)
@@ -108,6 +113,10 @@ def main():
     res["posterior_abs_corr_median"] = corr.abs().median(0).values.tolist()
 
     (run / "calibration.json").write_text(json.dumps(res, indent=2))
+    # per-observation arrays for plotting (unit-box coordinates z in [-1, 1])
+    np.savez_compressed(run / "calibration.npz", z_true=zt.numpy(), z_mean=mean.numpy(),
+                        z_std=var_post.sqrt().numpy(), ranks=ranks.numpy(), regime=np.asarray(regime),
+                        param_names=np.array(prior.names), n_post=a.n_post)
     exp = len(idx) / 20
     save_png(run / "sbc_ranks.png", hstack([bars(s["hist"], expected=exp) for s in sbc]))
     save_png(run / "tarp.png", curve(alpha, ecp))
