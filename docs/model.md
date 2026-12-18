@@ -45,7 +45,11 @@ analysis.
 ## Numerics
 
 - The growing edge has N = 256 cells with no-flux ends. Rows are successive times (64 burn-in rows, then 128 recorded rows).
-- Lie splitting: an explicit Euler reaction step, then the exact diffusion propagator exp(Δt·D·L_h) in DCT space. The DCT is an rFFT of the even extension; the eigenvalues are (2−2cos(πj/N))/h². Diffusion puts no limit on the step size, so large d (the Turing regime) is cheap. The step limit is Δt ≤ 0.1/max(1, ρ).
+- Lie splitting: a reaction step, then the exact diffusion propagator exp(Δt·D·L_h) in DCT space. The DCT is an rFFT of the even extension; the eigenvalues are (2−2cos(πj/N))/h². Diffusion puts no limit on the step size, so large d (the Turing regime) is cheap. The step limit is Δt ≤ 0.1/max(1, ρ).
+- The reaction step is linearly implicit (first-order Patankar-type IMEX, `react_step` in `morpho/models.py`). Every loss term is linear in the species it removes, so it is treated implicitly; production terms are explicit. For AS, with P(A) = A²/(1+κ_sA²) + κ_a:
+  $$B^{n+1} = \frac{B^n + \Delta t\,\kappa_b}{1 + \Delta t\,(\sigma P(A^n) + \rho)},\qquad A^{n+1} = \frac{A^n + \Delta t\,\sigma P(A^n) B^{n+1}}{1 + \Delta t}.$$
+  The update stays positive and the loss terms are stable for any Δt.
+- **Why it is implicit.** With explicit Euler, about 23% of the first AS bank were artifacts. These were draws with a large consumption rate σP(A*), where Δt·|λ(J₀)| > 2. There, a linearly stable HSS turned into cell-wise period-2 flips that passed the pattern test. Of the stable-regime AS draws accepted at Δt, 59% were no longer patterned at Δt/8. The AI bank was not affected: Δt·|λ| < 1 for every sample, and only 2.3% of accept decisions flipped at Δt/8, all borderline scores. Run `scripts/check_convergence.py` after changing the numerics, and `scripts/check_stable_patterns.py` to examine stable-HSS patterns.
 - A batch shares a sub-step count, so `make_bank.py` sorts prior draws by stiffness before batching.
 - Linear stability (`morpho/stability.py`): the HSS by bracketed bisection (multiple roots are flagged), the Jacobian by autograd, the dispersion relation λ(k) of J(k) = J₀ − k²diag(1, d), and the analytic Turing test (tr J₀ < 0, det J₀ > 0, det_min = det J₀ − (d f_A + g_B)²/(4d) < 0). Regimes: 0 stable, 1 Turing, 2 Hopf (k = 0), 3 other.
 

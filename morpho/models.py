@@ -97,6 +97,21 @@ class RDModel:
         """
         raise NotImplementedError
 
+    def react_step(self, A, B, th, sigma, dt):
+        """One reaction sub-step of length dt. Default: explicit Euler."""
+        f, g = self.reaction(A, B, th, sigma)
+        return A + dt * f, B + dt * g
+
+
+# Reaction sub-steps are linearly implicit (first-order Patankar-type IMEX): every
+# loss term is linear in the species it removes and is treated implicitly, the
+# production terms explicitly. The update is positive for any dt and the loss
+# terms are unconditionally stable. Explicit Euler failed for activator-substrate
+# draws whose consumption rate sigma*P(A) is large: dt*|lambda(J0)| > 2 turned a
+# stable HSS into cell-wise period-2 flips that the bank accepted as patterns
+# (see scripts/check_stable_patterns.py and docs/model.md).
+INTEGRATOR = "imex-patankar-v1"
+
 
 class ActivatorInhibitor(RDModel):
     def reaction(self, A, B, th, sigma):
@@ -104,6 +119,13 @@ class ActivatorInhibitor(RDModel):
         f = sigma * (A2 / B + th["k_a"]) / (1 + th["k_s"] * A2) - A
         g = th["rho"] * (sigma * A2 - B) + th["k_b"]
         return f, g
+
+    def react_step(self, A, B, th, sigma, dt):
+        A2 = A * A
+        prod_a = sigma * (A2 / B + th["k_a"]) / (1 + th["k_s"] * A2)
+        A_new = (A + dt * prod_a) / (1 + dt)
+        B_new = (B + dt * (th["rho"] * sigma * A2 + th["k_b"])) / (1 + dt * th["rho"])
+        return A_new, B_new
 
 
 class ActivatorSubstrate(RDModel):
@@ -113,6 +135,13 @@ class ActivatorSubstrate(RDModel):
         f = prod - A
         g = th["k_b"] - prod - th["rho"] * B
         return f, g
+
+    def react_step(self, A, B, th, sigma, dt):
+        A2 = A * A
+        P = sigma * (A2 / (1 + th["k_s"] * A2) + th["k_a"])   # consumption per unit substrate
+        B_new = (B + dt * th["k_b"]) / (1 + dt * (P + th["rho"]))
+        A_new = (A + dt * P * B_new) / (1 + dt)
+        return A_new, B_new
 
 
 # Prior boxes (log10). Chosen so that a reasonable fraction of draws forms a

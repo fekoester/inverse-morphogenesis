@@ -24,7 +24,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from morpho.models import MODELS, SimNuisancePrior  # noqa: E402
+from morpho.models import INTEGRATOR, MODELS, SimNuisancePrior  # noqa: E402
 from morpho.render import to_bank_uint8  # noqa: E402
 from morpho.simulate import SimConfig, pattern_score, required_substeps, simulate  # noqa: E402
 from morpho.stability import stability_summary  # noqa: E402
@@ -111,7 +111,7 @@ def main():
             "model": a.model,
             "param_names": model.prior.names,
             "prior_lo": model.prior.lo, "prior_hi": model.prior.hi,
-            "sim_cfg": vars(cfg), "pattern_thr": a.pattern_thr,
+            "sim_cfg": vars(cfg), "pattern_thr": a.pattern_thr, "integrator": INTEGRATOR,
             "log10_theta": torch.cat(keep["log10_theta"]),
             "nuis": {kk: torch.cat(v) for kk, v in keep["nuis"].items()},
             "score": torch.cat(keep["score"]),

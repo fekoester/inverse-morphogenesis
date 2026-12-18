@@ -133,3 +133,16 @@ def test_simulate_and_render_shapes():
     u8 = to_bank_uint8(A)
     img = render(u8, RenderConfig(out_size=48), generator=g)
     assert img.shape == (8, 1, 48, 48) and torch.isfinite(img).all()
+
+
+def test_stiff_stable_as_draw_stays_flat():
+    """Regression: explicit Euler turned this linearly stable AS draw (dt*|lambda(J0)| ~ 8)
+    into cell-wise period-2 flips with pattern score ~0.2. The IMEX step must relax to the HSS."""
+    from morpho.simulate import pattern_score
+    th = torch.tensor([[-0.9147, -0.1322, -0.6913, 0.9729, -3.7768]])
+    assert int(stability_summary("as", th)["regime"][0]) == 0
+    nu = {"h": torch.tensor([[0.4577]]), "dt_row": torch.tensor([[1.7568]]),
+          "delta": torch.tensor([[0.0811]]), "ic_amp": torch.tensor([[0.2989]])}
+    A, ok, _ = simulate("as", th, nu, SimConfig(), generator=torch.Generator().manual_seed(5))
+    assert bool(ok[0])
+    assert float(pattern_score(A)[0]) < 0.05
